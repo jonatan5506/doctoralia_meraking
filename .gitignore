@@ -39,3 +39,16 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+/src/generated/prisma
+
+# local database and scraper runtime files
+/prisma/*.db
+/prisma/*.db-journal
+/prisma/scraper_logs.txt
+/prisma/scraper_pid.txt
+/prisma/scraper_status.json
+
+# downloaded scraper media files
+/public/doctors/*
+!/public/doctors/.gitkeep

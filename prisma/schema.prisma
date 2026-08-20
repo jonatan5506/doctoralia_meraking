@@ -1,0 +1,30 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Doctor {
+  id            String   @id @default(uuid())
+  nome          String
+  slugFoto      String
+  numeroDoConselho String
+  especialidade String
+  convenios     String   // Serialized JSON array: '["Bradesco", "Unimed"]'
+  whatsapp      String
+  logradouro    String
+  municipio     String
+  uf            String
+  latitude      Float
+  longitude     Float
+  contratoAceito Boolean  @default(true)
+  createdAt     DateTime @default(now())
+}
+
