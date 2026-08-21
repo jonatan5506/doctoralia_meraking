@@ -49,8 +49,9 @@ export default function ScraperPage() {
       } else {
         alert(res.message);
       }
-    } catch (e: any) {
-      alert("Erro ao verificar: " + e.message);
+    } catch (e) {
+      const errorMessage = e instanceof Error ? e.message : String(e);
+      alert("Erro ao verificar: " + errorMessage);
     } finally {
       setVerifyingPages(false);
     }
@@ -126,8 +127,9 @@ export default function ScraperPage() {
       } else {
         alert(res.message);
       }
-    } catch (e: any) {
-      alert("Falha ao iniciar: " + e.message);
+    } catch (e) {
+      const errorMessage = e instanceof Error ? e.message : String(e);
+      alert("Falha ao iniciar: " + errorMessage);
     } finally {
       setInitiatingScraper(false);
     }

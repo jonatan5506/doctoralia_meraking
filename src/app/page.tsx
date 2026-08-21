@@ -21,6 +21,27 @@ import {
   ChevronDown
 } from "lucide-react";
 
+interface LeafletMap {
+  setView: (center: [number, number], zoom: number) => LeafletMap;
+  remove: () => void;
+}
+
+interface LeafletMarker {
+  addTo: (map: LeafletMap) => LeafletMarker;
+  bindPopup: (content: string) => LeafletMarker;
+}
+
+interface LeafletTileLayer {
+  addTo: (map: LeafletMap) => LeafletTileLayer;
+}
+
+interface LeafletGlobal {
+  map: (id: string) => LeafletMap;
+  divIcon: (options: { html: string; className: string; iconSize: [number, number]; iconAnchor: [number, number]; popupAnchor: [number, number] }) => unknown;
+  marker: (latlng: [number, number], options?: { icon: unknown }) => LeafletMarker;
+  tileLayer: (url: string, options?: { attribution: string }) => LeafletTileLayer;
+}
+
 export default function Home() {
   // Search & Filters State
   const [filters, setFilters] = useState({
@@ -55,7 +76,7 @@ export default function Home() {
   const specRef = useRef<HTMLDivElement>(null);
   const cityRef = useRef<HTMLDivElement>(null);
   const insRef = useRef<HTMLDivElement>(null);
-  const mapInstanceRef = useRef<any>(null);
+  const mapInstanceRef = useRef<LeafletMap | null>(null);
 
   // Flag to check if we should display the map layout
   const showMapLayout = !!(filters.specialty && filters.city);
@@ -110,7 +131,7 @@ export default function Home() {
       return;
     }
 
-    const L = (window as any).L;
+    const L = (window as unknown as { L?: LeafletGlobal }).L;
     if (!L) return;
 
     const mapContainer = document.getElementById("map-container");

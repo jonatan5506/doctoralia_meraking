@@ -102,6 +102,11 @@ function resolveCityAndState(input: string): { municipio: string; uf: string } {
   return { municipio: searchMun, uf: searchUF.toUpperCase() || "UF" };
 }
 
+interface NominatimResult {
+  lat: string;
+  lon: string;
+}
+
 // Fallback Geocoder using OpenStreetMap Nominatim
 async function geocodeAddress(address: string): Promise<{ latitude: number; longitude: number } | null> {
   try {
@@ -121,7 +126,7 @@ async function geocodeAddress(address: string): Promise<{ latitude: number; long
       return null;
     }
     
-    const data = await response.json() as any[];
+    const data = await response.json() as NominatimResult[];
     if (data && data.length > 0) {
       const lat = parseFloat(parseFloat(data[0].lat).toFixed(5));
       const lon = parseFloat(parseFloat(data[0].lon).toFixed(5));

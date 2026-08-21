@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { Prisma } from "@prisma/client";
 import { spawn } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
@@ -58,7 +59,7 @@ export interface DoctorResult {
 export async function searchDoctors(filters: SearchFilters): Promise<DoctorResult[]> {
   try {
     // 1. Fetch doctors matching base text filters
-    const where: any = {
+    const where: Prisma.DoctorWhereInput = {
       contratoAceito: true
     };
 
@@ -262,8 +263,9 @@ export async function startScrapeSession(city: string, startPage?: number, start
     fs.writeFileSync(pidPath, proc.pid?.toString() || "");
 
     return { success: true, message: "Coleta iniciada com sucesso!" };
-  } catch (err: any) {
-    return { success: false, message: "Erro ao iniciar processo: " + err.message };
+  } catch (err) {
+    const errorMessage = err instanceof Error ? err.message : String(err);
+    return { success: false, message: "Erro ao iniciar processo: " + errorMessage };
   }
 }
 
@@ -328,8 +330,9 @@ export async function pauseScrapeSession(paused: boolean) {
     fs.appendFileSync(logPath, msg);
 
     return { success: true };
-  } catch (err: any) {
-    return { success: false, message: err.message };
+  } catch (err) {
+    const errorMessage = err instanceof Error ? err.message : String(err);
+    return { success: false, message: errorMessage };
   }
 }
 
@@ -416,9 +419,10 @@ export async function verifyTotalPages(city: string): Promise<{ success: boolean
     await browser.close();
     console.log(`[ACTION] Verified total pages for ${city}: ${maxPage}`);
     return { success: true, totalPages: maxPage, message: "Páginas detectadas com sucesso." };
-  } catch (error: any) {
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : String(error);
     console.error("Error verifying pages:", error);
-    return { success: false, totalPages: 0, message: `Erro ao verificar páginas: ${error.message}` };
+    return { success: false, totalPages: 0, message: `Erro ao verificar páginas: ${errorMessage}` };
   }
 }
 
@@ -463,8 +467,9 @@ export async function toggleContractAcceptance(doctorId: string, accepted: boole
       data: { contratoAceito: accepted }
     });
     return { success: true };
-  } catch (error: any) {
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : String(error);
     console.error("Error in toggleContractAcceptance:", error);
-    return { success: false, message: error.message };
+    return { success: false, message: errorMessage };
   }
 }
