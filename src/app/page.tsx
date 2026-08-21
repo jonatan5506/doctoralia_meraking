@@ -86,8 +86,8 @@ export default function Home() {
   const [allDoctorsForMap, setAllDoctorsForMap] = useState<DoctorResult[]>([]);
   const [totalDoctors, setTotalDoctors] = useState(0);
 
-  // Flag to check if we should display the map layout (when city filter is selected OR geolocation is active)
-  const showMapLayout = !!(filters.city || userCoords);
+  // Flag to check if we should display the map layout (when (city filter is selected OR geolocation is active) AND specialty filter is selected)
+  const showMapLayout = !!((filters.city || userCoords) && filters.specialty);
 
   // Load initial options, data and inject Leaflet Assets dynamically
   useEffect(() => {
@@ -230,7 +230,7 @@ export default function Home() {
       setLoadingMore(true);
     }
 
-    const isMapActive = !!(filters.city || userCoords);
+    const isMapActive = !!((filters.city || userCoords) && filters.specialty);
 
     try {
       if (isMapActive) {
