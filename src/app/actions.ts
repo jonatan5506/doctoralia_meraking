@@ -36,6 +36,8 @@ export interface SearchFilters {
   userLat?: number;
   userLng?: number;
   radius?: number; // In km (5, 10, 25)
+  limit?: number;
+  page?: number;
 }
 
 export interface DoctorResult {
@@ -89,7 +91,11 @@ export async function searchDoctors(filters: SearchFilters): Promise<DoctorResul
     }
 
     const doctors = await prisma.doctor.findMany({
-      where
+      where,
+      take: (filters.userLat === undefined) ? filters.limit : undefined,
+      skip: (filters.userLat === undefined && filters.page && filters.limit)
+        ? (filters.page - 1) * filters.limit
+        : undefined,
     });
 
     // 2. Map and parse JSON fields (convenios)
@@ -148,6 +154,12 @@ export async function searchDoctors(filters: SearchFilters): Promise<DoctorResul
 
       // Sort by distance (closest first)
       results.sort((a, b) => (a.distanceKm || 9999) - (b.distanceKm || 9999));
+    }
+
+    // 5. Paginate in JS if we couldn't paginate in DB (because of GPS distance sorting)
+    if (filters.userLat !== undefined && filters.page && filters.limit) {
+      const start = (filters.page - 1) * filters.limit;
+      results = results.slice(start, start + filters.limit);
     }
 
     return results;

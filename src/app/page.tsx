@@ -78,6 +78,13 @@ export default function Home() {
   const insRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<LeafletMap | null>(null);
 
+  // Pagination & Load more states
+  const LIMIT = 12;
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [allDoctorsForMap, setAllDoctorsForMap] = useState<DoctorResult[]>([]);
+
   // Flag to check if we should display the map layout
   const showMapLayout = !!(filters.specialty && filters.city);
 
@@ -137,7 +144,8 @@ export default function Home() {
     const mapContainer = document.getElementById("map-container");
     if (!mapContainer) return;
 
-    const doctorsWithCoords = doctors.filter(d => d.latitude !== 0 && d.longitude !== 0);
+    const doctorsSource = showMapLayout ? allDoctorsForMap : doctors;
+    const doctorsWithCoords = doctorsSource.filter(d => d.latitude !== 0 && d.longitude !== 0);
     
     // Determine Center coordinates
     let centerLat = -25.4284;
@@ -206,55 +214,89 @@ export default function Home() {
       marker.bindPopup(popupHtml);
     });
 
-  }, [leafletLoaded, doctors, showMapLayout]);
+  }, [leafletLoaded, doctors, allDoctorsForMap, showMapLayout]);
 
-  // Main search effect
-
-  // Main search effect
+  // Main search effect and pagination reset
   useEffect(() => {
-    handleSearch();
+    setPage(1);
+    executeSearch(1, true);
   }, [filters, userCoords]);
 
-  async function fetchOptionsAndData() {
-    setLoading(true);
+  async function executeSearch(pageNumber: number, isReset: boolean) {
+    if (isReset) {
+      setLoading(true);
+    } else {
+      setLoadingMore(true);
+    }
+
+    const isMapActive = !!(filters.specialty && filters.city);
+
     try {
-      const opts = await getFilterOptions();
-      setFilterOptions(opts);
-      const docs = await searchDoctors({
-        specialty: filters.specialty,
-        city: filters.city,
-        name: filters.name,
-        insurance: filters.insurance,
-        userLat: userCoords?.lat,
-        userLng: userCoords?.lng,
-        radius: userCoords ? filters.radius : undefined
-      });
-      setDoctors(docs);
+      if (isMapActive) {
+        // If map is active, we fetch ALL doctors matching filters for the map,
+        // and handle pagination client-side.
+        if (isReset) {
+          const docs = await searchDoctors({
+            specialty: filters.specialty,
+            city: filters.city,
+            name: filters.name,
+            insurance: filters.insurance,
+            userLat: userCoords?.lat,
+            userLng: userCoords?.lng,
+            radius: userCoords ? filters.radius : undefined
+          });
+          setAllDoctorsForMap(docs);
+          setDoctors(docs.slice(0, LIMIT));
+          setHasMore(docs.length > LIMIT);
+        } else {
+          const newLimit = pageNumber * LIMIT;
+          setDoctors(allDoctorsForMap.slice(0, newLimit));
+          setHasMore(allDoctorsForMap.length > newLimit);
+        }
+      } else {
+        // If map is not active, we fetch paginated from database
+        const docs = await searchDoctors({
+          specialty: filters.specialty,
+          city: filters.city,
+          name: filters.name,
+          insurance: filters.insurance,
+          userLat: userCoords?.lat,
+          userLng: userCoords?.lng,
+          radius: userCoords ? filters.radius : undefined,
+          limit: LIMIT,
+          page: pageNumber
+        });
+
+        if (isReset) {
+          setDoctors(docs);
+          setHasMore(docs.length === LIMIT);
+        } else {
+          setDoctors((prev) => [...prev, ...docs]);
+          setHasMore(docs.length === LIMIT);
+        }
+      }
     } catch (e) {
       console.error(e);
     } finally {
       setLoading(false);
+      setLoadingMore(false);
     }
   }
 
-  async function handleSearch() {
-    setLoading(true);
+  async function fetchOptionsAndData() {
     try {
-      const docs = await searchDoctors({
-        specialty: filters.specialty,
-        city: filters.city,
-        name: filters.name,
-        insurance: filters.insurance,
-        userLat: userCoords?.lat,
-        userLng: userCoords?.lng,
-        radius: userCoords ? filters.radius : undefined
-      });
-      setDoctors(docs);
+      const opts = await getFilterOptions();
+      setFilterOptions(opts);
     } catch (e) {
       console.error(e);
-    } finally {
-      setLoading(false);
     }
+  }
+
+  async function loadMoreDoctors() {
+    if (loading || loadingMore || !hasMore) return;
+    const nextPage = page + 1;
+    setPage(nextPage);
+    await executeSearch(nextPage, false);
   }
 
   // HTML5 Geolocation helper
@@ -607,7 +649,8 @@ export default function Home() {
                 </p>
               </div>
             ) : (
-              <div className={`grid grid-cols-1 ${showMapLayout ? "sm:grid-cols-1 md:grid-cols-2" : "sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3"} gap-6`}>
+              <>
+                <div className={`grid grid-cols-1 ${showMapLayout ? "sm:grid-cols-1 md:grid-cols-2" : "sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3"} gap-6`}>
                 {doctors.map((doctor) => {
                   // Prepare WhatsApp pre-filled CTA
                   const waText = encodeURIComponent(
@@ -728,7 +771,31 @@ export default function Home() {
                   );
                 })}
               </div>
-            )}
+
+              {/* Load More Button */}
+              {hasMore && (
+                <div className="mt-8 flex justify-center pb-4">
+                  <button
+                    onClick={loadMoreDoctors}
+                    disabled={loadingMore}
+                    className="px-6 py-3 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 hover:border-slate-300 disabled:opacity-50 rounded-xl font-semibold shadow-sm transition-all flex items-center gap-2 active:scale-[0.98] cursor-pointer"
+                  >
+                    {loadingMore ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin text-slate-500" />
+                        <span>Carregando...</span>
+                      </>
+                    ) : (
+                      <>
+                        <RefreshCw className="w-4 h-4 text-slate-500" />
+                        <span>Carregar Mais</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
+            </>
+          )}
           </div>
 
           {/* Right Column: Sticky Map (Visible when filters are active) */}
