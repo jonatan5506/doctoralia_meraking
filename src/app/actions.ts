@@ -7,7 +7,6 @@ import * as fs from "fs";
 import * as path from "path";
 import { SPECIALTIES_ENUM } from "@/lib/specialties";
 import municipiosData from "@/lib/municipios_brasil.json";
-import { chromium } from "playwright";
 
 // Haversine formula to calculate distance in km between two coordinates
 function calculateHaversineDistance(
@@ -381,7 +380,16 @@ export async function getCapturedSummary(): Promise<CapturedSummaryItem[]> {
 }
 
 export async function verifyTotalPages(city: string): Promise<{ success: boolean; totalPages: number; message: string }> {
+  if (process.env.VERCEL) {
+    return {
+      success: false,
+      totalPages: 0,
+      message: "A verificação de páginas não é suportada no ambiente serverless da Vercel. Execute localmente para usar esta função."
+    };
+  }
+
   try {
+    const { chromium } = await import("playwright");
     const browser = await chromium.launch({ headless: true });
     const context = await browser.newContext({
       userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
