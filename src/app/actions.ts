@@ -57,12 +57,15 @@ export interface DoctorResult {
   contratoAceito?: boolean;
 }
 
-export async function searchDoctors(filters: SearchFilters): Promise<DoctorResult[]> {
+export async function searchDoctors(filters: SearchFilters): Promise<{ results: DoctorResult[]; totalCount: number }> {
   try {
     // 1. Fetch doctors matching base text filters
     const where: Prisma.DoctorWhereInput = {
       contratoAceito: true
     };
+
+    // Count total matching records in DB
+    const totalCount = await prisma.doctor.count({ where });
 
     if (filters.specialty) {
       where.especialidade = {
@@ -156,16 +159,21 @@ export async function searchDoctors(filters: SearchFilters): Promise<DoctorResul
       results.sort((a, b) => (a.distanceKm || 9999) - (b.distanceKm || 9999));
     }
 
+    const totalCountAfterGps = results.length;
+
     // 5. Paginate in JS if we couldn't paginate in DB (because of GPS distance sorting)
     if (filters.userLat !== undefined && filters.page && filters.limit) {
       const start = (filters.page - 1) * filters.limit;
       results = results.slice(start, start + filters.limit);
     }
 
-    return results;
+    return {
+      results,
+      totalCount: (filters.userLat !== undefined) ? totalCountAfterGps : totalCount
+    };
   } catch (error) {
     console.error("Error searching doctors:", error);
-    return [];
+    return { results: [], totalCount: 0 };
   }
 }
 

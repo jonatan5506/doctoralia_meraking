@@ -84,9 +84,10 @@ export default function Home() {
   const [hasMore, setHasMore] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [allDoctorsForMap, setAllDoctorsForMap] = useState<DoctorResult[]>([]);
+  const [totalDoctors, setTotalDoctors] = useState(0);
 
-  // Flag to check if we should display the map layout
-  const showMapLayout = !!(filters.specialty && filters.city);
+  // Flag to check if we should display the map layout (when city filter is selected OR geolocation is active)
+  const showMapLayout = !!(filters.city || userCoords);
 
   // Load initial options, data and inject Leaflet Assets dynamically
   useEffect(() => {
@@ -229,14 +230,14 @@ export default function Home() {
       setLoadingMore(true);
     }
 
-    const isMapActive = !!(filters.specialty && filters.city);
+    const isMapActive = !!(filters.city || userCoords);
 
     try {
       if (isMapActive) {
         // If map is active, we fetch ALL doctors matching filters for the map,
         // and handle pagination client-side.
         if (isReset) {
-          const docs = await searchDoctors({
+          const { results: docs, totalCount } = await searchDoctors({
             specialty: filters.specialty,
             city: filters.city,
             name: filters.name,
@@ -247,6 +248,7 @@ export default function Home() {
           });
           setAllDoctorsForMap(docs);
           setDoctors(docs.slice(0, LIMIT));
+          setTotalDoctors(totalCount);
           setHasMore(docs.length > LIMIT);
         } else {
           const newLimit = pageNumber * LIMIT;
@@ -255,20 +257,21 @@ export default function Home() {
         }
       } else {
         // If map is not active, we fetch paginated from database
-        const docs = await searchDoctors({
+        const { results: docs, totalCount } = await searchDoctors({
           specialty: filters.specialty,
           city: filters.city,
           name: filters.name,
           insurance: filters.insurance,
-          userLat: userCoords?.lat,
-          userLng: userCoords?.lng,
-          radius: userCoords ? filters.radius : undefined,
+          userLat: undefined,
+          userLng: undefined,
+          radius: undefined,
           limit: LIMIT,
           page: pageNumber
         });
 
         if (isReset) {
           setDoctors(docs);
+          setTotalDoctors(totalCount);
           setHasMore(docs.length === LIMIT);
         } else {
           setDoctors((prev) => [...prev, ...docs]);
@@ -619,8 +622,8 @@ export default function Home() {
         <div className="mb-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
           <h2 className="text-xl font-extrabold text-[#2B3990] flex items-center gap-2">
             Profissionais de Saúde
-            <span className="px-2.5 py-0.5 bg-slate-100 border border-slate-200 rounded-full text-xs font-semibold text-slate-600">
-              {doctors.length}
+            <span className="px-2.5 py-0.5 bg-blue-50 text-[#005CFF] border border-blue-200/50 rounded-full text-xs font-semibold">
+              Total de médicos: {totalDoctors}
             </span>
           </h2>
           {userCoords && (
