@@ -67,7 +67,7 @@ function Section({
       >
         <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{title}</span>
         {active > 0 && (
-          <span className="rounded-full bg-[#005CFF] px-1.5 text-[10px] font-bold leading-4 text-white">{active}</span>
+          <span className="rounded-full bg-brand px-1.5 text-[10px] font-bold leading-4 text-white">{active}</span>
         )}
         <ChevronDown className={`ml-auto h-4 w-4 text-slate-400 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
@@ -97,7 +97,7 @@ function CheckList({
               type="checkbox"
               checked={checked}
               onChange={() => onChange(checked ? selected.filter((x) => x !== o.value) : [...selected, o.value])}
-              className="h-4 w-4 rounded border-slate-300 accent-[#005CFF]"
+              className="h-4 w-4 rounded border-slate-300 accent-brand"
             />
             {render ? render(o) : o.label}
           </label>
@@ -108,7 +108,7 @@ function CheckList({
 }
 
 const inputCls =
-  "w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#005CFF]/40 focus:border-[#005CFF]";
+  "w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand";
 
 export default function FiltersPanel({
   filters,
@@ -230,7 +230,7 @@ export default function FiltersPanel({
                     set({ tags: on ? (filters.tags ?? []).filter((x) => x !== t) : [...(filters.tags ?? []), t] })
                   }
                   className={`rounded-md px-2 py-0.5 text-xs font-medium ring-1 ring-inset transition ${
-                    on ? "bg-[#005CFF] text-white ring-[#005CFF]" : "bg-white text-slate-600 ring-slate-200 hover:ring-slate-300"
+                    on ? "bg-brand text-white ring-brand" : "bg-white text-slate-600 ring-slate-200 hover:ring-slate-300"
                   }`}
                 >
                   {t}
@@ -277,7 +277,7 @@ export default function FiltersPanel({
                 type="checkbox"
                 checked={!!filters[k]}
                 onChange={(e) => set({ [k]: e.target.checked || undefined })}
-                className="h-4 w-4 rounded border-slate-300 accent-[#005CFF]"
+                className="h-4 w-4 rounded border-slate-300 accent-brand"
               />
               {label}
             </label>

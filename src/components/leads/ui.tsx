@@ -30,7 +30,7 @@ export function StatusSelect({
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
         onClick={(e) => e.stopPropagation()}
-        className={`appearance-none cursor-pointer rounded-full pl-6 pr-6 py-1 text-xs font-semibold ring-1 ring-inset ${st.chip} focus:outline-none focus:ring-2 focus:ring-[#005CFF] disabled:opacity-60`}
+        className={`appearance-none cursor-pointer rounded-full pl-6 pr-6 py-1 text-xs font-semibold ring-1 ring-inset ${st.chip} focus:outline-none focus:ring-2 focus:ring-brand disabled:opacity-60`}
         aria-label="Status do lead"
       >
         {LEAD_STATUSES.map((s) => (
@@ -107,7 +107,7 @@ export function TagInput({
 }) {
   const listId = "tag-suggestions";
   return (
-    <div className="flex flex-wrap gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-1.5 focus-within:ring-2 focus-within:ring-[#005CFF]/40 focus-within:border-[#005CFF]">
+    <div className="flex flex-wrap gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-1.5 focus-within:ring-2 focus-within:ring-brand/40 focus-within:border-brand">
       {value.map((t) => (
         <span key={t} className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
           {t}

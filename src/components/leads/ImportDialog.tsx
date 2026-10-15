@@ -129,7 +129,7 @@ export default function ImportDialog({ onClose, onDone }: { onClose: () => void;
         </div>
 
         <div className="px-6 py-5 space-y-5">
-          <label className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-200 bg-slate-50 px-4 py-7 text-center cursor-pointer hover:border-[#005CFF]/50">
+          <label className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-200 bg-slate-50 px-4 py-7 text-center cursor-pointer hover:border-brand/50">
             <Upload className="h-6 w-6 text-slate-400" />
             <span className="text-sm font-semibold text-slate-700">
               {reading ? "Lendo arquivo…" : fileName || "Escolher arquivo .csv ou .xlsx"}
@@ -228,7 +228,7 @@ export default function ImportDialog({ onClose, onDone }: { onClose: () => void;
               </div>
 
               {check.ok && (
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <label className="block">
                     <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Origem</span>
                     <select value={origem} onChange={(e) => setOrigem(e.target.value)} className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm">
@@ -267,7 +267,7 @@ export default function ImportDialog({ onClose, onDone }: { onClose: () => void;
             <button
               onClick={run}
               disabled={!check?.ok || !!progress || body.length === 0}
-              className="rounded-lg bg-[#005CFF] px-4 py-2 text-sm font-bold text-white hover:bg-[#004ad1] disabled:opacity-50"
+              className="rounded-lg bg-brand px-4 py-2 text-sm font-bold text-white hover:bg-brand-hover disabled:opacity-50"
             >
               Importar {body.length ? body.length.toLocaleString("pt-BR") : ""} leads
             </button>

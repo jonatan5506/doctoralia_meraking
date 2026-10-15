@@ -7,11 +7,11 @@ import { createLead, updateLead, deleteLeads } from "@/app/lead-actions";
 import { Avatar, StatusSelect, TagInput, formatPhone } from "./ui";
 
 const inputCls =
-  "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#005CFF]/40 focus:border-[#005CFF]";
+  "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand";
 
 function Field({ label, children, wide }: { label: string; children: React.ReactNode; wide?: boolean }) {
   return (
-    <label className={`block ${wide ? "col-span-2" : ""}`}>
+    <label className={`block ${wide ? "sm:col-span-2" : ""}`}>
       <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">{label}</span>
       {children}
     </label>
@@ -97,7 +97,7 @@ export default function LeadDrawer({
     <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true">
       <button className="absolute inset-0 bg-slate-900/30 backdrop-blur-[1px]" onClick={onClose} aria-label="Fechar" />
       <div className="relative h-full w-full max-w-xl bg-white shadow-2xl flex flex-col">
-        <div className="flex items-start gap-3 px-6 py-5 border-b border-slate-100">
+        <div className="flex items-start gap-3 border-b border-slate-100 px-4 py-4 sm:px-6 sm:py-5">
           <Avatar nome={d.nome || d.instagram || "?"} fotoUrl={lead?.fotoUrl ?? null} size={48} />
           <div className="min-w-0 flex-1">
             <h2 className="text-lg font-bold text-slate-900 truncate">{lead ? d.nome || "Lead" : "Novo lead"}</h2>
@@ -109,7 +109,7 @@ export default function LeadDrawer({
                   href={`https://www.instagram.com/${d.instagram.replace(/^@/, "")}/`}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-[#005CFF] hover:underline"
+                  className="inline-flex items-center gap-1 text-brand hover:underline"
                 >
                   @{d.instagram.replace(/^@/, "")} <ExternalLink className="h-3 w-3" />
                 </a>
@@ -131,8 +131,8 @@ export default function LeadDrawer({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
-          <div className="grid grid-cols-2 gap-3">
+        <div className="flex-1 space-y-6 overflow-y-auto px-4 py-5 sm:px-6">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label="Status">
               <StatusSelect value={d.status} onChange={(v) => set({ status: v })} />
             </Field>
@@ -154,7 +154,7 @@ export default function LeadDrawer({
 
           <div>
             <h3 className="text-xs font-bold text-slate-900 mb-3">Contato</h3>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label="Nome" wide>
                 <input className={inputCls} value={d.nome} onChange={(e) => set({ nome: e.target.value })} />
               </Field>
@@ -175,7 +175,7 @@ export default function LeadDrawer({
 
           <div>
             <h3 className="text-xs font-bold text-slate-900 mb-3">Segmentação</h3>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label="Nicho">
                 <input className={inputCls} list="drawer-nichos" value={d.nicho ?? ""} onChange={(e) => set({ nicho: e.target.value })} placeholder="Ex.: Beleza" />
                 <datalist id="drawer-nichos">
@@ -231,7 +231,7 @@ export default function LeadDrawer({
 
           <div>
             <h3 className="text-xs font-bold text-slate-900 mb-3">Perfil</h3>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label="Seguidores">
                 <input className={inputCls} type="number" min={0} value={d.seguidores} onChange={(e) => set({ seguidores: e.target.value })} />
               </Field>
@@ -248,7 +248,7 @@ export default function LeadDrawer({
           </div>
         </div>
 
-        <div className="border-t border-slate-100 px-6 py-4 flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 px-4 py-3 sm:px-6 sm:py-4">
           {lead &&
             (confirmDelete ? (
               <div className="flex items-center gap-2 text-sm">
@@ -273,7 +273,7 @@ export default function LeadDrawer({
             <button
               onClick={save}
               disabled={saving || (!d.nome.trim() && !(d.instagram ?? "").trim())}
-              className="rounded-lg bg-[#005CFF] px-4 py-2 text-sm font-bold text-white shadow-sm hover:bg-[#004ad1] disabled:opacity-50"
+              className="rounded-lg bg-brand px-4 py-2 text-sm font-bold text-white shadow-sm hover:bg-brand-hover disabled:opacity-50"
             >
               {saving ? "Salvando…" : lead ? "Salvar" : "Criar lead"}
             </button>

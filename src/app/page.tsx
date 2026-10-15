@@ -2,10 +2,10 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import Link from "next/link";
+import BrandHeader from "@/components/BrandHeader";
 import {
   Search, SlidersHorizontal, Download, Upload, Plus, MessageCircle, Mail, ChevronLeft, ChevronRight,
-  FileText, FileSpreadsheet, Sheet, X, Loader2, Users, Database,
+  FileText, FileSpreadsheet, Sheet, X, Loader2,
 } from "lucide-react";
 import {
   searchLeads, getLeadFilterOptions, exportLeads, updateLead, bulkUpdateLeads,
@@ -241,40 +241,19 @@ function LeadsPage() {
   const filtersPanel = <FiltersPanel filters={filters} setFilters={setFilters} options={options} />;
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 font-sans">
-      {/* Topo */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/90 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-[1600px] items-center gap-4 px-4 sm:px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-tr from-[#005CFF] to-[#2B3990] text-white shadow-sm">
-              <Users className="h-5 w-5" />
-            </div>
-            <div className="leading-tight">
-              <div className="text-base font-bold tracking-tight text-slate-900">Central de Leads</div>
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#005CFF]">Carteira de Saúde</div>
-            </div>
-          </div>
-          <nav className="ml-auto flex items-center gap-1 text-sm">
-            <Link href="/" className="rounded-lg bg-slate-100 px-3 py-1.5 font-semibold text-slate-900">
-              Leads
-            </Link>
-            <Link href="/scraper" className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800">
-              <Database className="h-4 w-4" /> Coleta
-            </Link>
-          </nav>
-        </div>
-      </header>
+    <div className="min-h-screen bg-brand-soft text-slate-800 font-sans">
+      <BrandHeader />
 
-      <div className="mx-auto flex max-w-[1600px] gap-6 px-4 py-6 sm:px-6">
+      <div className="mx-auto flex w-full max-w-[1600px] gap-6 px-4 py-5 sm:px-6 sm:py-8">
         {/* Filtros (desktop) */}
         <aside className="hidden lg:block w-64 shrink-0">
-          <div className="sticky top-22 max-h-[calc(100vh-6.5rem)] overflow-y-auto rounded-2xl border border-slate-200/70 bg-white px-4 shadow-sm">
+          <div className="sticky top-28 max-h-[calc(100vh-8.5rem)] overflow-y-auto rounded-2xl bg-white px-4 shadow-[0_4px_24px_rgba(43,57,144,0.08)]">
             <div className="flex items-center justify-between pt-4">
               <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
                 <SlidersHorizontal className="h-4 w-4" /> Filtros
               </h2>
               {activeCount > 0 && (
-                <button onClick={() => setFilters({ q: filters.q })} className="text-xs font-semibold text-[#005CFF] hover:underline">
+                <button onClick={() => setFilters({ q: filters.q })} className="text-xs font-semibold text-brand hover:underline">
                   Limpar ({activeCount})
                 </button>
               )}
@@ -284,12 +263,17 @@ function LeadsPage() {
         </aside>
 
         <main className="min-w-0 flex-1 space-y-4">
-          {/* Funil por status */}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-brand sm:text-3xl">Central de Leads</h1>
+            <p className="mt-0.5 text-sm text-slate-500">Busque, filtre, acompanhe e exporte os leads da Carteira de Saúde.</p>
+          </div>
+
+          {/* Funil por status: rolagem horizontal no celular, grade a partir do tablet */}
+          <div className="-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 sm:pb-0 xl:grid-cols-6">
             <button
               onClick={() => setFilters({ ...filters, status: [] })}
-              className={`rounded-xl border px-3 py-2.5 text-left transition ${
-                !filters.status?.length ? "border-[#005CFF] bg-white ring-1 ring-[#005CFF]" : "border-slate-200/70 bg-white hover:border-slate-300"
+              className={`min-w-[8.5rem] shrink-0 snap-start rounded-2xl border bg-white px-3 py-2.5 text-left shadow-[0_2px_12px_rgba(43,57,144,0.06)] transition sm:min-w-0 ${
+                !filters.status?.length ? "border-brand ring-1 ring-brand" : "border-transparent hover:border-brand-soft-strong"
               }`}
             >
               <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Todos</div>
@@ -301,8 +285,8 @@ function LeadsPage() {
                 <button
                   key={s.value}
                   onClick={() => setFilters({ ...filters, status: on ? [] : [s.value] })}
-                  className={`rounded-xl border px-3 py-2.5 text-left transition ${
-                    on ? "border-[#005CFF] bg-white ring-1 ring-[#005CFF]" : "border-slate-200/70 bg-white hover:border-slate-300"
+                  className={`min-w-[8.5rem] shrink-0 snap-start rounded-2xl border bg-white px-3 py-2.5 text-left shadow-[0_2px_12px_rgba(43,57,144,0.06)] transition sm:min-w-0 ${
+                    on ? "border-brand ring-1 ring-brand" : "border-transparent hover:border-brand-soft-strong"
                   }`}
                 >
                   <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
@@ -315,14 +299,14 @@ function LeadsPage() {
           </div>
 
           {/* Barra de ferramentas */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative min-w-[16rem] flex-1">
+          <div className="flex flex-col gap-2 xl:flex-row xl:items-center">
+            <div className="relative min-w-0 xl:flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
                 placeholder="Buscar por nome, @username, e-mail, telefone, bio ou observação…"
-                className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-9 text-sm shadow-sm placeholder-slate-400 focus:border-[#005CFF] focus:outline-none focus:ring-2 focus:ring-[#005CFF]/30"
+                className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-9 text-sm shadow-sm placeholder-slate-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30"
               />
               {searchText && (
                 <button onClick={() => setSearchText("")} className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-700" aria-label="Limpar busca">
@@ -330,11 +314,13 @@ function LeadsPage() {
                 </button>
               )}
             </div>
+            <div className="flex items-center gap-2">
             <button
               onClick={() => setFiltersOpenMobile(true)}
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 shadow-sm lg:hidden"
             >
-              <SlidersHorizontal className="h-4 w-4" /> Filtros{activeCount ? ` (${activeCount})` : ""}
+              <SlidersHorizontal className="h-4 w-4" /> <span className="hidden sm:inline">Filtros</span>
+              {activeCount ? <span className="rounded-full bg-brand px-1.5 text-[10px] font-bold leading-4 text-white">{activeCount}</span> : null}
             </button>
             <select
               value={sort}
@@ -342,7 +328,7 @@ function LeadsPage() {
                 setSort(e.target.value as LeadSort);
                 setPage(1);
               }}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-700 shadow-sm"
+              className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-700 shadow-sm xl:flex-none"
               aria-label="Ordenar"
             >
               <option value="recentes">Mais recentes</option>
@@ -353,10 +339,11 @@ function LeadsPage() {
             <div className="relative">
               <button
                 onClick={() => setExportOpen((o) => !o)}
+                aria-label="Exportar"
                 disabled={!!exporting || total === 0}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 shadow-sm hover:border-slate-300 disabled:opacity-50"
               >
-                {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} Exportar
+                {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} <span className="hidden sm:inline">Exportar</span>
               </button>
               {exportOpen && (
                 <>
@@ -382,22 +369,25 @@ function LeadsPage() {
             </div>
             <button
               onClick={() => setImportOpen(true)}
+              aria-label="Importar"
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 shadow-sm hover:border-slate-300"
             >
-              <Upload className="h-4 w-4" /> Importar
+              <Upload className="h-4 w-4" /> <span className="hidden sm:inline">Importar</span>
             </button>
             <button
               onClick={() => setDrawer({ lead: null })}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#005CFF] px-3.5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-[#004ad1]"
+              aria-label="Novo lead"
+              className="inline-flex items-center gap-1.5 rounded-full bg-brand px-3.5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-brand-hover"
             >
-              <Plus className="h-4 w-4" /> Novo lead
+              <Plus className="h-4 w-4" /> <span className="hidden sm:inline">Novo lead</span>
             </button>
+            </div>
           </div>
 
           {/* Ações em massa */}
           {selected.size > 0 && (
-            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#005CFF]/30 bg-[#005CFF]/5 px-3 py-2 text-sm">
-              <span className="font-bold text-[#1F3A93]">{selected.size} selecionado(s)</span>
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-brand/30 bg-brand/5 px-3 py-2 text-sm">
+              <span className="font-bold text-brand-dark">{selected.size} selecionado(s)</span>
               <span className="text-slate-300">|</span>
               <select
                 defaultValue=""
@@ -462,7 +452,7 @@ function LeadsPage() {
           )}
 
           {/* Tabela */}
-          <div className="overflow-hidden rounded-2xl border border-slate-200/70 bg-white shadow-sm">
+          <div className="overflow-hidden rounded-2xl bg-white shadow-[0_4px_24px_rgba(43,57,144,0.08)]">
             <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2.5 text-xs text-slate-500">
               <span>
                 {loading ? "Carregando…" : `${total.toLocaleString("pt-BR")} leads encontrados`}
@@ -485,7 +475,8 @@ function LeadsPage() {
                 </p>
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <>
+              <div className="hidden overflow-x-auto md:block">
                 <table className={`w-full text-left text-sm ${loading ? "opacity-60" : ""}`}>
                   <thead>
                     <tr className="border-b border-slate-100 bg-slate-50/60 text-[11px] font-bold uppercase tracking-wider text-slate-500">
@@ -501,20 +492,20 @@ function LeadsPage() {
                               return n;
                             })
                           }
-                          className="h-4 w-4 rounded accent-[#005CFF]"
+                          className="h-4 w-4 rounded accent-brand"
                           aria-label="Selecionar todos da página"
                         />
                       </th>
                       <th className="px-3 py-3">Lead</th>
                       <th className="px-3 py-3">Contato</th>
-                      <th className="px-3 py-3">Perfil</th>
-                      <th className="px-3 py-3">Nicho</th>
+                      <th className="hidden xl:table-cell px-3 py-3">Perfil</th>
+                      <th className="hidden lg:table-cell px-3 py-3">Nicho</th>
                       <th className="px-3 py-3">Local</th>
-                      <th className="px-3 py-3">Tags</th>
-                      <th className="px-3 py-3 text-right">Seguidores</th>
+                      <th className="hidden 2xl:table-cell px-3 py-3">Tags</th>
+                      <th className="hidden xl:table-cell px-3 py-3 text-right">Seguidores</th>
                       <th className="px-3 py-3">Status</th>
-                      <th className="px-3 py-3">Responsável</th>
-                      <th className="px-3 py-3">Entrada</th>
+                      <th className="hidden lg:table-cell px-3 py-3">Responsável</th>
+                      <th className="hidden xl:table-cell px-3 py-3">Entrada</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -522,7 +513,7 @@ function LeadsPage() {
                       <tr
                         key={l.id}
                         onClick={() => setDrawer({ lead: l })}
-                        className={`cursor-pointer transition-colors hover:bg-slate-50 ${selected.has(l.id) ? "bg-[#005CFF]/[0.04]" : ""}`}
+                        className={`cursor-pointer transition-colors hover:bg-slate-50 ${selected.has(l.id) ? "bg-brand/[0.04]" : ""}`}
                       >
                         <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                           <input
@@ -536,7 +527,7 @@ function LeadsPage() {
                                 return n;
                               })
                             }
-                            className="h-4 w-4 rounded accent-[#005CFF]"
+                            className="h-4 w-4 rounded accent-brand"
                             aria-label={`Selecionar ${l.nome}`}
                           />
                         </td>
@@ -567,20 +558,20 @@ function LeadsPage() {
                             {!l.whatsapp && !l.email && <span className="text-slate-300">—</span>}
                           </div>
                         </td>
-                        <td className="whitespace-nowrap px-3 py-3 text-xs">
+                        <td className="hidden xl:table-cell whitespace-nowrap px-3 py-3 text-xs">
                           <div className={`font-medium ${l.tipoEntidade === "empresarial" ? "text-indigo-700" : "text-slate-700"}`}>
                             {entityTypeLabel(l.tipoEntidade)}
                           </div>
                           <div className="text-slate-500">{genderLabel(l.genero)}</div>
                         </td>
-                        <td className="px-3 py-3 text-xs">
+                        <td className="hidden lg:table-cell px-3 py-3 text-xs">
                           <div className="font-medium text-slate-700">{l.nicho ?? <span className="text-slate-300">—</span>}</div>
                           {l.subnicho && <div className="truncate max-w-[10rem] text-slate-500">{l.subnicho}</div>}
                         </td>
                         <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-600">
                           {l.cidade || l.uf ? [l.cidade, l.uf].filter(Boolean).join(" / ") : <span className="text-slate-300">—</span>}
                         </td>
-                        <td className="px-3 py-3">
+                        <td className="hidden 2xl:table-cell px-3 py-3">
                           <div className="flex max-w-[12rem] flex-wrap gap-1">
                             {l.tags.slice(0, 3).map((t) => (
                               <span key={t} className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
@@ -590,17 +581,64 @@ function LeadsPage() {
                             {l.tags.length > 3 && <span className="text-[11px] text-slate-400">+{l.tags.length - 3}</span>}
                           </div>
                         </td>
-                        <td className="px-3 py-3 text-right text-xs tabular-nums text-slate-600">{formatNumber(l.seguidores) || <span className="text-slate-300">—</span>}</td>
+                        <td className="hidden xl:table-cell px-3 py-3 text-right text-xs tabular-nums text-slate-600">{formatNumber(l.seguidores) || <span className="text-slate-300">—</span>}</td>
                         <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}>
                           <StatusSelect value={l.status} onChange={(v) => changeStatus(l, v)} />
                         </td>
-                        <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-600">{l.responsavel ?? <span className="text-slate-300">—</span>}</td>
-                        <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-500">{new Date(l.createdAt).toLocaleDateString("pt-BR")}</td>
+                        <td className="hidden lg:table-cell whitespace-nowrap px-3 py-3 text-xs text-slate-600">{l.responsavel ?? <span className="text-slate-300">—</span>}</td>
+                        <td className="hidden xl:table-cell whitespace-nowrap px-3 py-3 text-xs text-slate-500">{new Date(l.createdAt).toLocaleDateString("pt-BR")}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
+              {/* Lista em cartões (celular) */}
+              <ul className={`divide-y divide-slate-100 md:hidden ${loading ? "opacity-60" : ""}`}>
+                {rows.map((l) => (
+                  <li key={l.id} className={`flex gap-3 px-4 py-3 ${selected.has(l.id) ? "bg-brand/[0.04]" : ""}`}>
+                    <input
+                      type="checkbox"
+                      checked={selected.has(l.id)}
+                      onChange={() =>
+                        setSelected((prev) => {
+                          const n = new Set(prev);
+                          if (n.has(l.id)) n.delete(l.id);
+                          else n.add(l.id);
+                          return n;
+                        })
+                      }
+                      className="mt-2.5 h-4 w-4 shrink-0 rounded accent-brand"
+                      aria-label={`Selecionar ${l.nome}`}
+                    />
+                    <button type="button" onClick={() => setDrawer({ lead: l })} className="flex min-w-0 flex-1 gap-3 text-left">
+                      <Avatar nome={l.nome} fotoUrl={l.fotoUrl} size={40} />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate font-semibold text-slate-900">{l.nome}</div>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
+                          {l.instagram && <span className="truncate">@{l.instagram}</span>}
+                          {(l.cidade || l.uf) && <span>{[l.cidade, l.uf].filter(Boolean).join(" / ")}</span>}
+                          {l.nicho && <span>· {l.nicho}</span>}
+                        </div>
+                      </div>
+                    </button>
+                    <div className="flex shrink-0 flex-col items-end gap-1.5">
+                      <StatusSelect value={l.status} onChange={(v) => changeStatus(l, v)} />
+                      {l.whatsapp && (
+                        <a
+                          href={`https://wa.me/${l.whatsapp}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700"
+                          aria-label={`WhatsApp de ${l.nome}`}
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
+                        </a>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              </>
             )}
             {total > PAGE_SIZE && (
               <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-xs text-slate-500">
