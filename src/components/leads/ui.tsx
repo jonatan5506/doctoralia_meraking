@@ -1,13 +1,43 @@
 "use client";
 
+import type { LucideIcon } from "lucide-react";
+import {
+  AtSign, Building2, Camera, CircleCheck, CircleHelp, CircleX, FileUp, Handshake, Mars, PhoneCall,
+  Sparkles, Stethoscope, User, UserPen, Venus,
+} from "lucide-react";
 import { LEAD_STATUSES } from "@/lib/leads";
 
-export const STATUS_STYLES: Record<string, { dot: string; chip: string }> = {
-  novo: { dot: "bg-sky-500", chip: "bg-sky-50 text-sky-700 ring-sky-200" },
-  contatado: { dot: "bg-amber-500", chip: "bg-amber-50 text-amber-800 ring-amber-200" },
-  negociando: { dot: "bg-violet-500", chip: "bg-violet-50 text-violet-700 ring-violet-200" },
-  convertido: { dot: "bg-emerald-500", chip: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
-  perdido: { dot: "bg-rose-500", chip: "bg-rose-50 text-rose-700 ring-rose-200" },
+/** Ícones (lucide, biblioteca padrão do shadcn/ui) para cada valor dos campos de lead. */
+export const STATUS_ICONS: Record<string, LucideIcon> = {
+  novo: Sparkles,
+  contatado: PhoneCall,
+  negociando: Handshake,
+  convertido: CircleCheck,
+  perdido: CircleX,
+};
+export const ORIGIN_ICONS: Record<string, LucideIcon> = {
+  instagram: Camera,
+  doctoralia: Stethoscope,
+  importacao: FileUp,
+  manual: UserPen,
+};
+export const GENDER_ICONS: Record<string, LucideIcon> = {
+  feminino: Venus,
+  masculino: Mars,
+  desconhecido: CircleHelp,
+};
+export const ENTITY_ICONS: Record<string, LucideIcon> = {
+  pessoal: User,
+  empresarial: Building2,
+};
+export const USERNAME_ICON = AtSign;
+
+export const STATUS_STYLES: Record<string, { dot: string; chip: string; text: string; soft: string }> = {
+  novo: { dot: "bg-sky-500", chip: "bg-sky-50 text-sky-700 ring-sky-200", text: "text-sky-600", soft: "bg-sky-50" },
+  contatado: { dot: "bg-amber-500", chip: "bg-amber-50 text-amber-800 ring-amber-200", text: "text-amber-600", soft: "bg-amber-50" },
+  negociando: { dot: "bg-violet-500", chip: "bg-violet-50 text-violet-700 ring-violet-200", text: "text-violet-600", soft: "bg-violet-50" },
+  convertido: { dot: "bg-emerald-500", chip: "bg-emerald-50 text-emerald-700 ring-emerald-200", text: "text-emerald-600", soft: "bg-emerald-50" },
+  perdido: { dot: "bg-rose-500", chip: "bg-rose-50 text-rose-700 ring-rose-200", text: "text-rose-600", soft: "bg-rose-50" },
 };
 
 export function StatusSelect({
@@ -22,15 +52,16 @@ export function StatusSelect({
   className?: string;
 }) {
   const st = STATUS_STYLES[value] ?? STATUS_STYLES.novo;
+  const Icon = STATUS_ICONS[value] ?? Sparkles;
   return (
-    <div className={`relative inline-flex ${className}`}>
-      <span className={`pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-2 w-2 rounded-full ${st.dot}`} />
+    <div className={`relative inline-flex ${st.chip.split(" ").find((c) => c.startsWith("text-")) ?? ""} ${className}`}>
+      <Icon className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2" aria-hidden />
       <select
         value={value}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
         onClick={(e) => e.stopPropagation()}
-        className={`appearance-none cursor-pointer rounded-full pl-6 pr-6 py-1 text-xs font-semibold ring-1 ring-inset ${st.chip} focus:outline-none focus:ring-2 focus:ring-brand disabled:opacity-60`}
+        className={`appearance-none cursor-pointer rounded-full py-1 pl-7 pr-6 text-xs font-semibold ring-1 ring-inset ${st.chip} focus:outline-none focus:ring-2 focus:ring-brand disabled:opacity-60`}
         aria-label="Status do lead"
       >
         {LEAD_STATUSES.map((s) => (

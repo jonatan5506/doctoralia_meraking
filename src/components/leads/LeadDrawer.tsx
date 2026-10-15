@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { X, ExternalLink, MessageCircle, Trash2 } from "lucide-react";
+import { X, ExternalLink, MessageCircle, Trash2, Contact, Target, IdCard } from "lucide-react";
 import { LEAD_ENTITY_TYPES, LEAD_GENDERS, LEAD_ORIGINS, type LeadEditable, type LeadRow, originLabel } from "@/lib/leads";
 import { createLead, updateLead, deleteLeads } from "@/app/lead-actions";
 import { Avatar, StatusSelect, TagInput, formatPhone } from "./ui";
@@ -153,7 +153,7 @@ export default function LeadDrawer({
           </div>
 
           <div>
-            <h3 className="text-xs font-bold text-slate-900 mb-3">Contato</h3>
+            <h3 className="mb-3 flex items-center gap-2 text-xs font-bold text-brand-dark"><Contact className="size-4 text-brand" aria-hidden /> Contato</h3>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label="Nome" wide>
                 <input className={inputCls} value={d.nome} onChange={(e) => set({ nome: e.target.value })} />
@@ -174,7 +174,7 @@ export default function LeadDrawer({
           </div>
 
           <div>
-            <h3 className="text-xs font-bold text-slate-900 mb-3">Segmentação</h3>
+            <h3 className="mb-3 flex items-center gap-2 text-xs font-bold text-brand-dark"><Target className="size-4 text-brand" aria-hidden /> Segmentação</h3>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label="Nicho">
                 <input className={inputCls} list="drawer-nichos" value={d.nicho ?? ""} onChange={(e) => set({ nicho: e.target.value })} placeholder="Ex.: Beleza" />
@@ -230,7 +230,7 @@ export default function LeadDrawer({
           </div>
 
           <div>
-            <h3 className="text-xs font-bold text-slate-900 mb-3">Perfil</h3>
+            <h3 className="mb-3 flex items-center gap-2 text-xs font-bold text-brand-dark"><IdCard className="size-4 text-brand" aria-hidden /> Perfil</h3>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label="Seguidores">
                 <input className={inputCls} type="number" min={0} value={d.seguidores} onChange={(e) => set({ seguidores: e.target.value })} />

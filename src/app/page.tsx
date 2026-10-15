@@ -5,8 +5,10 @@ import { useSearchParams } from "next/navigation";
 import BrandHeader from "@/components/BrandHeader";
 import {
   Search, SlidersHorizontal, Download, Upload, Plus, MessageCircle, Mail, ChevronLeft, ChevronRight,
-  FileText, FileSpreadsheet, Sheet, X, Loader2,
+  FileText, FileSpreadsheet, Sheet, X, Loader2, Users, FilterX, ListChecks, UserRound, Tag, Inbox,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import {
   searchLeads, getLeadFilterOptions, exportLeads, updateLead, bulkUpdateLeads,
   type LeadFilterOptions,
@@ -18,7 +20,9 @@ import { exportCsv, exportExcel, exportPdf, PDF_ROW_LIMIT } from "@/lib/leadExpo
 import FiltersPanel from "@/components/leads/FiltersPanel";
 import LeadDrawer from "@/components/leads/LeadDrawer";
 import ImportDialog from "@/components/leads/ImportDialog";
-import { Avatar, StatusSelect, STATUS_STYLES, formatNumber, formatPhone } from "@/components/leads/ui";
+import {
+  Avatar, StatusSelect, STATUS_STYLES, STATUS_ICONS, ORIGIN_ICONS, GENDER_ICONS, ENTITY_ICONS, formatNumber, formatPhone,
+} from "@/components/leads/ui";
 
 const PAGE_SIZE = 50;
 
@@ -249,13 +253,13 @@ function LeadsPage() {
         <aside className="hidden lg:block w-64 shrink-0">
           <div className="sticky top-28 max-h-[calc(100vh-8.5rem)] overflow-y-auto rounded-2xl bg-white px-4 shadow-[0_4px_24px_rgba(43,57,144,0.08)]">
             <div className="flex items-center justify-between pt-4">
-              <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                <SlidersHorizontal className="h-4 w-4" /> Filtros
+              <h2 className="flex items-center gap-2 text-sm font-bold text-brand-dark">
+                <SlidersHorizontal className="size-4 text-brand" /> Filtros
               </h2>
               {activeCount > 0 && (
-                <button onClick={() => setFilters({ q: filters.q })} className="text-xs font-semibold text-brand hover:underline">
-                  Limpar ({activeCount})
-                </button>
+                <Button variant="ghost" size="sm" onClick={() => setFilters({ q: filters.q })} className="h-7 px-2 text-xs text-brand">
+                  <FilterX /> Limpar ({activeCount})
+                </Button>
               )}
             </div>
             {filtersPanel}
@@ -276,11 +280,19 @@ function LeadsPage() {
                 !filters.status?.length ? "border-brand ring-1 ring-brand" : "border-transparent hover:border-brand-soft-strong"
               }`}
             >
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Todos</div>
-              <div className="text-xl font-bold tabular-nums text-slate-900">{statusTotal.toLocaleString("pt-BR")}</div>
+              <div className="flex items-center gap-2">
+                <span className="flex size-8 items-center justify-center rounded-xl bg-brand-soft text-brand">
+                  <Users className="size-4" aria-hidden />
+                </span>
+                <div>
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Todos</div>
+                  <div className="text-xl font-bold leading-tight tabular-nums text-slate-900">{statusTotal.toLocaleString("pt-BR")}</div>
+                </div>
+              </div>
             </button>
             {LEAD_STATUSES.map((s) => {
               const on = filters.status?.length === 1 && filters.status[0] === s.value;
+              const Icon = STATUS_ICONS[s.value];
               return (
                 <button
                   key={s.value}
@@ -289,10 +301,15 @@ function LeadsPage() {
                     on ? "border-brand ring-1 ring-brand" : "border-transparent hover:border-brand-soft-strong"
                   }`}
                 >
-                  <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                    <span className={`h-2 w-2 rounded-full ${STATUS_STYLES[s.value].dot}`} /> {s.label}
+                  <div className="flex items-center gap-2">
+                    <span className={`flex size-8 items-center justify-center rounded-xl ${STATUS_STYLES[s.value].soft} ${STATUS_STYLES[s.value].text}`}>
+                      <Icon className="size-4" aria-hidden />
+                    </span>
+                    <div>
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{s.label}</div>
+                      <div className="text-xl font-bold leading-tight tabular-nums text-slate-900">{(statusCounts[s.value] ?? 0).toLocaleString("pt-BR")}</div>
+                    </div>
                   </div>
-                  <div className="text-xl font-bold tabular-nums text-slate-900">{(statusCounts[s.value] ?? 0).toLocaleString("pt-BR")}</div>
                 </button>
               );
             })}
@@ -315,13 +332,14 @@ function LeadsPage() {
               )}
             </div>
             <div className="flex items-center gap-2">
-            <button
+            <Button
               onClick={() => setFiltersOpenMobile(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 shadow-sm lg:hidden"
+              aria-label="Filtros"
+              variant="outline" className="h-10 rounded-xl bg-white text-slate-700 lg:hidden"
             >
               <SlidersHorizontal className="h-4 w-4" /> <span className="hidden sm:inline">Filtros</span>
               {activeCount ? <span className="rounded-full bg-brand px-1.5 text-[10px] font-bold leading-4 text-white">{activeCount}</span> : null}
-            </button>
+            </Button>
             <select
               value={sort}
               onChange={(e) => {
@@ -337,14 +355,14 @@ function LeadsPage() {
               <option value="seguidores">Mais seguidores</option>
             </select>
             <div className="relative">
-              <button
+              <Button
                 onClick={() => setExportOpen((o) => !o)}
                 aria-label="Exportar"
                 disabled={!!exporting || total === 0}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 shadow-sm hover:border-slate-300 disabled:opacity-50"
+                variant="outline" className="h-10 rounded-xl bg-white text-slate-700"
               >
                 {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} <span className="hidden sm:inline">Exportar</span>
-              </button>
+              </Button>
               {exportOpen && (
                 <>
                   <button className="fixed inset-0 z-30 cursor-default" onClick={() => setExportOpen(false)} aria-label="Fechar menu" />
@@ -367,27 +385,29 @@ function LeadsPage() {
                 </>
               )}
             </div>
-            <button
+            <Button
               onClick={() => setImportOpen(true)}
               aria-label="Importar"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 shadow-sm hover:border-slate-300"
+              variant="outline" className="h-10 rounded-xl bg-white text-slate-700"
             >
               <Upload className="h-4 w-4" /> <span className="hidden sm:inline">Importar</span>
-            </button>
-            <button
+            </Button>
+            <Button
               onClick={() => setDrawer({ lead: null })}
               aria-label="Novo lead"
-              className="inline-flex items-center gap-1.5 rounded-full bg-brand px-3.5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-brand-hover"
+              className="h-10 rounded-full px-4 font-bold"
             >
               <Plus className="h-4 w-4" /> <span className="hidden sm:inline">Novo lead</span>
-            </button>
+            </Button>
             </div>
           </div>
 
           {/* Ações em massa */}
           {selected.size > 0 && (
             <div className="flex flex-wrap items-center gap-2 rounded-xl border border-brand/30 bg-brand/5 px-3 py-2 text-sm">
-              <span className="font-bold text-brand-dark">{selected.size} selecionado(s)</span>
+              <span className="inline-flex items-center gap-1.5 font-bold text-brand-dark">
+                <ListChecks className="size-4" /> {selected.size} selecionado(s)
+              </span>
               <span className="text-slate-300">|</span>
               <select
                 defaultValue=""
@@ -413,7 +433,10 @@ function LeadsPage() {
                   e.currentTarget.reset();
                 }}
               >
-                <input name="resp" list="bulk-resp" placeholder="Responsável" className="w-32 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs" />
+                <span className="relative">
+                  <UserRound className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" />
+                  <input name="resp" list="bulk-resp" placeholder="Responsável" className="w-36 rounded-lg border border-slate-200 bg-white py-1 pl-7 pr-2 text-xs" />
+                </span>
                 <datalist id="bulk-resp">
                   {options?.responsaveis.map((r) => (
                     <option key={r} value={r} />
@@ -430,7 +453,10 @@ function LeadsPage() {
                   e.currentTarget.reset();
                 }}
               >
-                <input name="tag" list="bulk-tags" placeholder="Tag" className="w-28 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs" />
+                <span className="relative">
+                  <Tag className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" />
+                  <input name="tag" list="bulk-tags" placeholder="Tag" className="w-32 rounded-lg border border-slate-200 bg-white py-1 pl-7 pr-2 text-xs" />
+                </span>
                 <datalist id="bulk-tags">
                   {options?.tags.map((t) => (
                     <option key={t} value={t} />
@@ -439,7 +465,7 @@ function LeadsPage() {
                 <button className="rounded-lg bg-white px-2 py-1 text-xs font-semibold ring-1 ring-slate-200 hover:ring-slate-300">+ Tag</button>
               </form>
               <span className="text-slate-300">|</span>
-              <span className="text-xs text-slate-500">Exportar:</span>
+              <span className="inline-flex items-center gap-1 text-xs text-slate-500"><Download className="size-3.5" /> Exportar:</span>
               {(["xlsx", "csv", "pdf"] as const).map((k) => (
                 <button key={k} onClick={() => doExport(k, true)} className="rounded-lg bg-white px-2 py-1 text-xs font-semibold uppercase ring-1 ring-slate-200 hover:ring-slate-300">
                   {k === "xlsx" ? "Excel" : k}
@@ -469,6 +495,9 @@ function LeadsPage() {
               </div>
             ) : !loading && rows.length === 0 ? (
               <div className="px-6 py-16 text-center">
+                <span className="mx-auto mb-3 flex size-12 items-center justify-center rounded-2xl bg-brand-soft text-brand">
+                  <Inbox className="size-6" aria-hidden />
+                </span>
                 <p className="text-sm font-semibold text-slate-700">Nenhum lead encontrado</p>
                 <p className="mt-1 text-xs text-slate-500">
                   {activeCount || filters.q ? "Tente remover alguns filtros." : "Importe um CSV do Instagram ou cadastre um lead."}
@@ -538,7 +567,7 @@ function LeadsPage() {
                               <div className="truncate font-semibold text-slate-900 max-w-[16rem]">{l.nome}</div>
                               <div className="flex items-center gap-1.5 text-xs text-slate-500">
                                 {l.instagram ? <span className="truncate max-w-[10rem]">@{l.instagram}</span> : null}
-                                <span className="rounded bg-slate-100 px-1.5 py-px text-[10px] font-semibold text-slate-500">{originLabel(l.origem)}</span>
+                                <OriginBadge origem={l.origem} />
                               </div>
                             </div>
                           </div>
@@ -559,10 +588,7 @@ function LeadsPage() {
                           </div>
                         </td>
                         <td className="hidden xl:table-cell whitespace-nowrap px-3 py-3 text-xs">
-                          <div className={`font-medium ${l.tipoEntidade === "empresarial" ? "text-indigo-700" : "text-slate-700"}`}>
-                            {entityTypeLabel(l.tipoEntidade)}
-                          </div>
-                          <div className="text-slate-500">{genderLabel(l.genero)}</div>
+                          <ProfileCell tipo={l.tipoEntidade} genero={l.genero} />
                         </td>
                         <td className="hidden lg:table-cell px-3 py-3 text-xs">
                           <div className="font-medium text-slate-700">{l.nicho ?? <span className="text-slate-300">—</span>}</div>
@@ -726,6 +752,33 @@ function LeadsPage() {
           {toast}
         </div>
       )}
+    </div>
+  );
+}
+
+function OriginBadge({ origem }: { origem: string }) {
+  const Icon = ORIGIN_ICONS[origem];
+  return (
+    <Badge variant="secondary" className="h-5 gap-1 px-1.5 text-[10px] font-semibold">
+      {Icon && <Icon aria-hidden />}
+      {originLabel(origem)}
+    </Badge>
+  );
+}
+
+function ProfileCell({ tipo, genero }: { tipo: string; genero: string }) {
+  const EIcon = ENTITY_ICONS[tipo];
+  const GIcon = GENDER_ICONS[genero];
+  return (
+    <div className="space-y-0.5">
+      <div className={`flex items-center gap-1.5 font-medium ${tipo === "empresarial" ? "text-brand-dark" : "text-slate-700"}`}>
+        {EIcon && <EIcon className="size-3.5" aria-hidden />}
+        {entityTypeLabel(tipo)}
+      </div>
+      <div className="flex items-center gap-1.5 text-slate-500">
+        {GIcon && <GIcon className="size-3.5" aria-hidden />}
+        {genderLabel(genero)}
+      </div>
     </div>
   );
 }
