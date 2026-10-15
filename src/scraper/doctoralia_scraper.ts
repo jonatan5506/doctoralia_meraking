@@ -4,6 +4,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { promisify } from "util";
 import { SPECIALTIES_ENUM, matchSpecialty } from "../lib/specialties";
+import { doctorToLeadData } from "../lib/leads";
 const sleep = promisify(setTimeout);
 
 const OUTPUT_IMAGE_DIR = path.join(process.cwd(), "public", "doctors");
@@ -17,9 +18,12 @@ const DEFAULT_SPECIALTIES = SPECIALTIES_ENUM;
 
 const statusPath = path.join(process.cwd(), "prisma", "scraper_status.json");
 
-function updateStatus(running: boolean, paused: boolean, doctorsFound: number, totalPages: number, currentPage: number) {
+function updateStatus(running: boolean, paused: boolean | null, doctorsFound: number, totalPages: number, currentPage: number) {
   try {
-    const data = { running, paused, doctorsFound, totalPages, currentPage };
+    // paused === null => preserva o valor atual do arquivo (definido pela UI),
+    // evitando que uma pausa solicitada durante a coleta seja sobrescrita.
+    const effectivePaused = paused === null ? checkPausedState() : paused;
+    const data = { running, paused: effectivePaused, doctorsFound, totalPages, currentPage };
     fs.writeFileSync(statusPath, JSON.stringify(data, null, 2));
   } catch (e) {
     console.error("[SCRAPER] Failed to write status file:", e);
@@ -237,6 +241,24 @@ function parseBrazilianMobile(rawNumber: string, defaultDDD: string = "41"): str
   return null;
 }
 
+// Fecha/remove o banner de cookies (OneTrust), que aparece por cima da página
+// e intercepta os cliques (causava "locator.click: Timeout 30000ms exceeded").
+async function dismissCookieBanner(page: Page) {
+  try {
+    const acceptBtn = page.locator("#onetrust-accept-btn-handler");
+    if (await acceptBtn.isVisible({ timeout: 500 }).catch(() => false)) {
+      await acceptBtn.click({ timeout: 2000 }).catch(() => {});
+    }
+  } catch {}
+  // Garantia: remove do DOM qualquer resto do banner/overlay
+  await page
+    .evaluate(() => {
+      document.getElementById("onetrust-consent-sdk")?.remove();
+      document.querySelectorAll(".onetrust-pc-dark-filter").forEach((el) => el.remove());
+    })
+    .catch(() => {});
+}
+
 function isValidAddress(text: string): boolean {
   if (!text) return false;
   const lower = text.toLowerCase();
@@ -282,12 +304,20 @@ async function scrapeProfile(page: Page, profileUrl: string, searchCity?: string
   // console.log(`\n[SCRAPER] Scraping profile: ${profileUrl}`);
   try {
     await page.goto(profileUrl, { waitUntil: "domcontentloaded", timeout: 45000 });
+    await dismissCookieBanner(page);
     
     // Check if redirect or error
     if (page.url().includes("/pesquisa")) {
       // console.log("[SCRAPER] Redirected to search page, skipping...");
       return false;
     }
+
+    // Slug único do perfil, ex.: https://www.doctoralia.com.br/noe-alvarenga-3/nutrologo/rio-de-janeiro -> "noe-alvarenga-3"
+    let profileSlug = "";
+    try {
+      profileSlug = new URL(profileUrl).pathname.split("/").filter(Boolean)[0] || "";
+    } catch {}
+    const canonicalProfileUrl = profileUrl.split("?")[0].split("#")[0];
 
     // Wait for header to load
     await page.locator('[data-test-id="doctor-header-fullname"], h1').first().waitFor({ state: "visible", timeout: 10000 }).catch(() => {});
@@ -317,14 +347,16 @@ async function scrapeProfile(page: Page, profileUrl: string, searchCity?: string
     let numeroDoConselho = "S/N";
     let matched = false;
 
-    // A. Check specific elements that contain registration text
-    const regEl = page.locator('p, span, div, .text-body, [data-test-id="doctor-header-info"]');
-    const regCount = await regEl.count();
     const regRegex = /(?:N[úu]mero\s+de\s+registro|Nº\s+de\s+registro)\s*:\s*([^\n\r<]+)/i;
 
-    for (let i = 0; i < regCount; i++) {
-      const txt = await regEl.nth(i).textContent() || "";
-      const match = txt.match(regRegex);
+    // Lê o texto da página UMA vez (antes eram milhares de chamadas ao navegador,
+    // uma por elemento p/span/div). innerText preserva quebras de linha, o que
+    // limita a captura do regex à linha do registro.
+    const bodyInnerText = await page.evaluate(() => document.body?.innerText || "").catch(() => "");
+
+    // A. "Número de registro: ..." no texto visível
+    {
+      const match = bodyInnerText.match(regRegex);
       if (match) {
         let val = match[1].trim();
         if (val.length > 50) {
@@ -332,11 +364,10 @@ async function scrapeProfile(page: Page, profileUrl: string, searchCity?: string
         }
         numeroDoConselho = val;
         matched = true;
-        break;
       }
     }
 
-    // B. Fallback: Check the entire body text for "Número de registro: ..."
+    // B. Fallback: textContent completo (inclui texto oculto)
     if (!matched) {
       const bodyText = await page.locator("body").textContent() || "";
       const match = bodyText.match(regRegex);
@@ -502,9 +533,17 @@ async function scrapeProfile(page: Page, profileUrl: string, searchCity?: string
 
       // If no tel links, try to open the modal (just in case they are dynamically loaded)
       if (telCount === 0) {
-        const phoneBtn = page.locator('button:has-text("Mostrar número"), a:has-text("Mostrar número"), [data-test-id="address-phone-button"], [data-id="show-phone-number-modal"]');
+        // Ignora o botão "pedir contato" de perfis sem telefone (data-id="ask-for-contact-modal-trigger"):
+        // ele abre um formulário, não mostra número.
+        const phoneBtn = page.locator(
+          'button:has-text("Mostrar número"):not([data-id="ask-for-contact-modal-trigger"]), ' +
+          'a:has-text("Mostrar número"):not([data-id="ask-for-contact-modal-trigger"]), ' +
+          '[data-test-id="address-phone-button"], [data-id="show-phone-number-modal"]'
+        );
         if (await phoneBtn.first().isVisible()) {
-          await phoneBtn.first().click();
+          await dismissCookieBanner(page);
+          // Timeout curto: se não der para clicar, segue sem telefone em vez de travar 30 s
+          await phoneBtn.first().click({ timeout: 5000 });
           await sleep(1500); // Wait for modal/content to show
           telLinks = page.locator('a[href^="tel:"]');
           telCount = await telLinks.count();
@@ -540,7 +579,9 @@ async function scrapeProfile(page: Page, profileUrl: string, searchCity?: string
     if (await imgEl.first().isVisible()) {
       const src = await imgEl.first().getAttribute("src");
       if (src && !src.includes("avatar-doctor") && !src.includes("avatar-placeholder")) {
-        const customFilename = sanitizeFilename(nome);
+        // Usa o slug da URL do perfil (único no Doctoralia, ex.: "noe-alvarenga-3")
+        // para que médicos homônimos não sobrescrevam a foto um do outro.
+        const customFilename = sanitizeFilename(profileSlug || nome);
         const imgUrl = src.startsWith("//") ? `https:${src}` : src;
         const downloaded = await downloadImage(imgUrl, customFilename);
         if (downloaded) {
@@ -576,28 +617,53 @@ async function scrapeProfile(page: Page, profileUrl: string, searchCity?: string
       municipio,
       uf,
       latitude,
-      longitude
+      longitude,
+      profileUrl: canonicalProfileUrl
     };
 
     const isNoCrm = numeroDoConselho === "S/N" || !numeroDoConselho;
 
-    const existing = await prisma.doctor.findFirst({
-      where: isNoCrm
-        ? { nome, numeroDoConselho: "S/N" }
-        : { numeroDoConselho }
+    // Deduplicação: 1) pela URL do perfil (única); 2) pelo CRM; 3) registros
+    // antigos sem URL salva, pelo nome — só os que ainda não têm profileUrl,
+    // para não fundir homônimos sem CRM daqui em diante.
+    let existing = await prisma.doctor.findUnique({
+      where: { profileUrl: canonicalProfileUrl }
     });
+    if (!existing) {
+      existing = await prisma.doctor.findFirst({
+        where: isNoCrm
+          ? { nome, numeroDoConselho: "S/N", profileUrl: null }
+          : { numeroDoConselho, OR: [{ profileUrl: null }, { profileUrl: canonicalProfileUrl }] }
+      });
+    }
 
+    let savedDoctor;
     if (existing) {
-      await prisma.doctor.update({
+      savedDoctor = await prisma.doctor.update({
         where: { id: existing.id },
         data: doctorData
       });
       // console.log(`[DB] Updated doctor: ${nome} (Conselho: ${numeroDoConselho})`);
     } else {
-      await prisma.doctor.create({
+      savedDoctor = await prisma.doctor.create({
         data: doctorData
       });
       // console.log(`[DB] Created doctor: ${nome} (Conselho: ${numeroDoConselho})`);
+    }
+
+    // Espelha o médico na tabela de leads (página "/"). No update só os dados
+    // vindos do Doctoralia mudam — status, tags, responsável e observações
+    // editados pela equipe de marketing são preservados.
+    try {
+      const leadData = doctorToLeadData(savedDoctor);
+      const { externalId, origem, ...scrapedFields } = leadData;
+      await prisma.lead.upsert({
+        where: { externalId },
+        create: leadData,
+        update: { ...scrapedFields, origem },
+      });
+    } catch (leadErr) {
+      console.error("[SCRAPER] Falha ao sincronizar lead:", leadErr);
     }
 
     return true;
@@ -626,7 +692,11 @@ async function runScraper(
   try {
     updateStatus(true, false, 0, 0, 0);
 
-    for (const city of cities) {
+    for (let cityIdx = 0; cityIdx < cities.length; cityIdx++) {
+      const city = cities[cityIdx];
+      // Página/item de retomada valem só para a PRIMEIRA cidade da lista
+      const resumePage = cityIdx === 0 ? startPage : undefined;
+      const resumeItem = cityIdx === 0 ? startItemIndex : undefined;
       console.log(`\n=== Coleta iniciada para ${city} ===`);
       
       // Carregar a página 1 para detectar totalPages
@@ -634,13 +704,7 @@ async function runScraper(
       await page.goto(searchUrl, { waitUntil: "domcontentloaded", timeout: 45000 });
 
       // Handle cookie banner if present
-      try {
-        const cookieBtn = page.locator('#onetrust-accept-btn-handler');
-        if (await cookieBtn.isVisible()) {
-          await cookieBtn.click();
-          await sleep(500);
-        }
-      } catch (e) {}
+      await dismissCookieBanner(page);
 
       let totalPages = 1;
       try {
@@ -660,7 +724,7 @@ async function runScraper(
       }
       console.log(`[SCRAPER] Total de páginas detectadas: ${totalPages}`);
 
-      for (let currentPage = (startPage || 1); currentPage <= totalPages; currentPage++) {
+      for (let currentPage = (resumePage || 1); currentPage <= totalPages; currentPage++) {
         await waitIfPaused();
         
         if (currentPage > 1) {
@@ -690,7 +754,7 @@ async function runScraper(
           const url = pageUrls[i];
           const itemIndex = i + 1;
           
-          if (currentPage === startPage && startItemIndex && itemIndex < startItemIndex) {
+          if (currentPage === resumePage && resumeItem && itemIndex < resumeItem) {
             console.log(`Página ${currentPage} - Item ${itemIndex} ignorado/pulado (resumo de coleta).`);
             continue;
           }
@@ -703,7 +767,7 @@ async function runScraper(
             console.log(`Página ${currentPage} - Item ${itemIndex} ignorado/falhou.`);
           }
           
-          updateStatus(true, false, doctorsSavedCount, totalPages, currentPage);
+          updateStatus(true, null, doctorsSavedCount, totalPages, currentPage);
           await sleep(1500); // Politeness delay
         }
       }
@@ -721,7 +785,10 @@ async function runScraper(
 // Check if running directly via command line
 if (require.main === module) {
   const args = process.argv.slice(2);
-  const citiesArg = args[0] ? args[0].split(",").map(c => c.trim()).filter(Boolean) : undefined;
+  // Várias cidades são separadas por ";" ou "|" — NÃO por vírgula, pois a vírgula
+  // faz parte do formato "Cidade, UF" (antes "Angra dos Reis, RJ" virava duas
+  // buscas: "Angra dos Reis" e "RJ", e a segunda varria o estado inteiro).
+  const citiesArg = args[0] ? args[0].split(/[;|]/).map(c => c.trim()).filter(Boolean) : undefined;
   const limitArg = (args[1] && args[1] !== "") ? parseInt(args[1], 10) : undefined;
   const startPageArg = args[2] ? parseInt(args[2], 10) : undefined;
   const startItemIndexArg = args[3] ? parseInt(args[3], 10) : undefined;

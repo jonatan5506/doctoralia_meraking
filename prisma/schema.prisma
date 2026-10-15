@@ -25,6 +25,48 @@ model Doctor {
   latitude      Float
   longitude     Float
   contratoAceito Boolean  @default(true)
+  profileUrl    String?  @unique // URL do perfil no Doctoralia (chave de deduplicação)
   createdAt     DateTime @default(now())
+
+  @@index([numeroDoConselho])
 }
 
+
+// Lead genérico (Instagram, Doctoralia, importação, cadastro manual).
+// Usado pela página de gestão de leads (rota "/").
+model Lead {
+  id          String   @id @default(uuid())
+  nome        String
+  instagram   String?  @map("username_instagram") // @ do Instagram, sem o "@"
+  whatsapp    String?  // formato 55DDDNNNNNNNNN
+  telefone    String?
+  email       String?
+  nicho       String?  // ex.: Saúde, Beleza, Fitness
+  subnicho    String?  // ex.: especialidade médica
+  cidade      String?
+  uf          String?
+  tags        String[] @default([])
+  seguidores  Int?
+  bio         String?
+  perfilUrl   String?
+  site        String?
+  fotoUrl     String?
+  registro    String?  // CRM, CRO etc.
+  genero      String   @default("desconhecido") // masculino | feminino | desconhecido
+  tipoEntidade String  @default("pessoal") @map("tipo_de_entidade") // pessoal | empresarial
+  status      String   @default("novo") // novo | contatado | negociando | convertido | perdido
+  responsavel String?
+  observacoes String?
+  origem      String   @default("manual") // instagram | doctoralia | importacao | manual
+  externalId  String?  @unique // chave de deduplicação: "doctor:<id>", "instagram:<handle>"
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([nicho])
+  @@index([status])
+  @@index([origem])
+  @@index([uf, cidade])
+  @@index([createdAt])
+  @@index([genero])
+  @@index([tipoEntidade])
+}

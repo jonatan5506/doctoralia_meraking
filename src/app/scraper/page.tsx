@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useMemo, useDeferredValue } from "react";
 import Link from "next/link";
 import { 
   startScrapeSession, 
@@ -135,9 +135,99 @@ export default function ScraperPage() {
     }
   }
 
-  const filteredDoctors = doctorsList.filter((doc) =>
-    doc.nome.toLowerCase().includes(searchQuery.toLowerCase())
+  // Filtro adiado: digitar no campo de nome não trava enquanto a lista é recalculada
+  const deferredSearchQuery = useDeferredValue(searchQuery);
+  const filteredDoctors = useMemo(() => {
+    const q = deferredSearchQuery.toLowerCase();
+    return q ? doctorsList.filter((doc) => doc.nome.toLowerCase().includes(q)) : doctorsList;
+  }, [doctorsList, deferredSearchQuery]);
+
+  // Renderiza a tabela em blocos para não montar milhares de linhas de uma vez
+  const PAGE_SIZE = 100;
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const visibleDoctors = useMemo(
+    () => filteredDoctors.slice(0, visibleCount),
+    [filteredDoctors, visibleCount]
   );
+
+  // A tabela só é re-renderizada quando a lista muda — digitar em outros campos
+  // (ex.: "Cidade / Estado para Busca") não redesenha milhares de linhas.
+  const isListEmpty = doctorsList.length === 0;
+  const doctorsTable = useMemo(() => (
+          isListEmpty ? (
+            <div className="text-center py-12 border border-dashed border-slate-200 rounded-2xl bg-slate-50/50">
+              <p className="text-sm text-slate-500">Nenhum médico cadastrado na base de dados no momento.</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto border border-slate-200/60 rounded-xl shadow-sm">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 text-[10px] uppercase font-bold text-slate-500 border-b border-slate-200/60">
+                    <th className="py-3.5 px-4 font-bold">Médico</th>
+                    <th className="py-3.5 px-4 font-bold">Conselho / Especialidade</th>
+                    <th className="py-3.5 px-4 font-bold">Localidade</th>
+                    <th className="py-3.5 px-4 font-bold text-center">Contrato Ativo (Público)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-sm text-slate-700">
+                  {visibleDoctors.map((doc) => {
+                    const isAccepted = doc.contratoAceito ?? true;
+                    return (
+                      <tr key={doc.id} className="hover:bg-slate-50/50 transition-colors">
+                        <td className="py-3.5 px-4 font-bold text-slate-900">{doc.nome}</td>
+                        <td className="py-3.5 px-4">
+                          <div className="flex flex-col">
+                            <span className="font-semibold text-xs text-slate-500">{doc.numeroDoConselho}</span>
+                            <span className="text-[11px] text-blue-600 font-semibold">{doc.especialidade}</span>
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 text-xs text-slate-500 font-medium">
+                          {doc.municipio} - {doc.uf}
+                        </td>
+                        <td className="py-3.5 px-4 text-center">
+                          <div className="inline-flex items-center justify-center">
+                            <label className="relative flex items-center justify-center cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={isAccepted}
+                                onChange={async (e) => {
+                                  const newVal = e.target.checked;
+                                  // Optimistic UI update
+                                  setDoctorsList(prev =>
+                                    prev.map(d => d.id === doc.id ? { ...d, contratoAceito: newVal } : d)
+                                  );
+                                  const res = await toggleContractAcceptance(doc.id, newVal);
+                                  if (!res.success) {
+                                    alert("Falha ao atualizar status: " + res.message);
+                                    // Revert optimistic update
+                                    setDoctorsList(prev =>
+                                      prev.map(d => d.id === doc.id ? { ...d, contratoAceito: !newVal } : d)
+                                    );
+                                  }
+                                }}
+                                className="w-5 h-5 rounded border-slate-300 text-[#005CFF] focus:ring-[#005CFF] transition-all cursor-pointer accent-[#005CFF]"
+                              />
+                            </label>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {filteredDoctors.length > visibleDoctors.length && (
+                <div className="p-3 text-center border-t border-slate-100 bg-slate-50/50">
+                  <button
+                    onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
+                    className="px-4 py-1.5 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 transition-all active:scale-95"
+                  >
+                    Mostrar mais ({visibleDoctors.length} de {filteredDoctors.length})
+                  </button>
+                </div>
+              )}
+            </div>
+          )
+  ), [isListEmpty, visibleDoctors, filteredDoctors.length]);
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col font-sans">
@@ -423,75 +513,16 @@ export default function ScraperPage() {
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setVisibleCount(PAGE_SIZE);
+              }}
               placeholder="Digite o nome do médico para filtrar..."
               className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#005CFF] focus:border-[#005CFF] transition-all"
             />
           </div>
 
-          {doctorsList.length === 0 ? (
-            <div className="text-center py-12 border border-dashed border-slate-200 rounded-2xl bg-slate-50/50">
-              <p className="text-sm text-slate-500">Nenhum médico cadastrado na base de dados no momento.</p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto border border-slate-200/60 rounded-xl shadow-sm">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-slate-50 text-[10px] uppercase font-bold text-slate-500 border-b border-slate-200/60">
-                    <th className="py-3.5 px-4 font-bold">Médico</th>
-                    <th className="py-3.5 px-4 font-bold">Conselho / Especialidade</th>
-                    <th className="py-3.5 px-4 font-bold">Localidade</th>
-                    <th className="py-3.5 px-4 font-bold text-center">Contrato Ativo (Público)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-sm text-slate-700">
-                  {filteredDoctors.map((doc) => {
-                    const isAccepted = doc.contratoAceito ?? true;
-                    return (
-                      <tr key={doc.id} className="hover:bg-slate-50/50 transition-colors">
-                        <td className="py-3.5 px-4 font-bold text-slate-900">{doc.nome}</td>
-                        <td className="py-3.5 px-4">
-                          <div className="flex flex-col">
-                            <span className="font-semibold text-xs text-slate-500">{doc.numeroDoConselho}</span>
-                            <span className="text-[11px] text-blue-600 font-semibold">{doc.especialidade}</span>
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-4 text-xs text-slate-500 font-medium">
-                          {doc.municipio} - {doc.uf}
-                        </td>
-                        <td className="py-3.5 px-4 text-center">
-                          <div className="inline-flex items-center justify-center">
-                            <label className="relative flex items-center justify-center cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={isAccepted}
-                                onChange={async (e) => {
-                                  const newVal = e.target.checked;
-                                  // Optimistic UI update
-                                  setDoctorsList(prev =>
-                                    prev.map(d => d.id === doc.id ? { ...d, contratoAceito: newVal } : d)
-                                  );
-                                  const res = await toggleContractAcceptance(doc.id, newVal);
-                                  if (!res.success) {
-                                    alert("Falha ao atualizar status: " + res.message);
-                                    // Revert optimistic update
-                                    setDoctorsList(prev =>
-                                      prev.map(d => d.id === doc.id ? { ...d, contratoAceito: !newVal } : d)
-                                    );
-                                  }
-                                }}
-                                className="w-5 h-5 rounded border-slate-300 text-[#005CFF] focus:ring-[#005CFF] transition-all cursor-pointer accent-[#005CFF]"
-                              />
-                            </label>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
+          {doctorsTable}
         </div>
 
       </main>
