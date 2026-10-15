@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useRef, useMemo, useDeferredValue } from "react";
-import Link from "next/link";
+import BrandHeader from "@/components/BrandHeader";
 import { 
   startScrapeSession, 
   getScrapeStatus,
@@ -11,14 +11,15 @@ import {
   toggleContractAcceptance,
   type DoctorResult
 } from "../actions";
-import { 
-  Compass, 
-  Terminal, 
-  Loader2, 
-  RefreshCw, 
-  Pause,
-  Play
+import {
+  Terminal, Loader2, RefreshCw, Pause, Play, MapPin, Hash, ListOrdered, Stethoscope, Layers, Gauge, Search,
+  Rocket, CircleDot, Users, IdCard, BadgeCheck, Info, SearchCheck,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { Avatar } from "@/components/leads/ui";
 
 export default function ScraperPage() {
   const [scrapeCity, setScrapeCity] = useState("Curitiba, PR");
@@ -150,383 +151,378 @@ export default function ScraperPage() {
     [filteredDoctors, visibleCount]
   );
 
+  // Libera/bloqueia a exibição pública do médico (atualização otimista)
+  async function toggleContract(id: string, accepted: boolean) {
+    setDoctorsList((prev) => prev.map((d) => (d.id === id ? { ...d, contratoAceito: accepted } : d)));
+    const res = await toggleContractAcceptance(id, accepted);
+    if (!res.success) {
+      alert("Falha ao atualizar status: " + res.message);
+      setDoctorsList((prev) => prev.map((d) => (d.id === id ? { ...d, contratoAceito: !accepted } : d)));
+    }
+  }
+
+  const fotoUrl = (slug: string) => (slug && slug !== "default.jpg" ? `/doctors/${slug}` : null);
+
   // A tabela só é re-renderizada quando a lista muda — digitar em outros campos
   // (ex.: "Cidade / Estado para Busca") não redesenha milhares de linhas.
   const isListEmpty = doctorsList.length === 0;
-  const doctorsTable = useMemo(() => (
-          isListEmpty ? (
-            <div className="text-center py-12 border border-dashed border-slate-200 rounded-2xl bg-slate-50/50">
-              <p className="text-sm text-slate-500">Nenhum médico cadastrado na base de dados no momento.</p>
+  const doctorsTable = useMemo(
+    () =>
+      isListEmpty ? (
+        <div className="px-6 py-14 text-center">
+          <span className="mx-auto mb-3 flex size-12 items-center justify-center rounded-2xl bg-brand-soft text-brand">
+            <Stethoscope className="size-6" aria-hidden />
+          </span>
+          <p className="text-sm font-semibold text-slate-700">Nenhum médico coletado ainda</p>
+          <p className="mt-1 text-xs text-slate-500">Inicie uma coleta acima para preencher a base.</p>
+        </div>
+      ) : (
+        <>
+          {/* Tabela (tablet e desktop) */}
+          <div className="hidden overflow-x-auto md:block">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b border-slate-100 bg-slate-50/60 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <th className="px-4 py-3">Médico</th>
+                  <th className="px-3 py-3">Conselho / Especialidade</th>
+                  <th className="px-3 py-3">Localidade</th>
+                  <th className="px-4 py-3 text-center">Exibição pública</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-slate-700">
+                {visibleDoctors.map((doc) => {
+                  const isAccepted = doc.contratoAceito ?? true;
+                  return (
+                    <tr key={doc.id} className="transition-colors hover:bg-slate-50/60">
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-3">
+                          <Avatar nome={doc.nome} fotoUrl={fotoUrl(doc.slugFoto)} />
+                          <span className="font-semibold text-slate-900">{doc.nome}</span>
+                        </div>
+                      </td>
+                      <td className="px-3 py-3">
+                        <div className="flex flex-col gap-1">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
+                            <IdCard className="size-3.5" aria-hidden /> {doc.numeroDoConselho}
+                          </span>
+                          <Badge variant="secondary" className="gap-1 text-[11px]">
+                            <Stethoscope aria-hidden /> {doc.especialidade}
+                          </Badge>
+                        </div>
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-3 text-xs text-slate-600">
+                        <span className="inline-flex items-center gap-1.5">
+                          <MapPin className="size-3.5 text-slate-400" aria-hidden /> {doc.municipio} / {doc.uf}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-center gap-2">
+                          <Switch
+                            checked={isAccepted}
+                            onCheckedChange={(v) => toggleContract(doc.id, v)}
+                            aria-label={`Exibição pública de ${doc.nome}`}
+                          />
+                          <span className={`w-14 text-xs font-medium ${isAccepted ? "text-brand" : "text-slate-400"}`}>
+                            {isAccepted ? "Ativo" : "Oculto"}
+                          </span>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Cartões (celular) */}
+          <ul className="divide-y divide-slate-100 md:hidden">
+            {visibleDoctors.map((doc) => {
+              const isAccepted = doc.contratoAceito ?? true;
+              return (
+                <li key={doc.id} className="flex items-center gap-3 px-4 py-3">
+                  <Avatar nome={doc.nome} fotoUrl={fotoUrl(doc.slugFoto)} size={40} />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-semibold text-slate-900">{doc.nome}</div>
+                    <div className="truncate text-xs text-slate-500">{doc.especialidade}</div>
+                    <div className="flex items-center gap-1 text-xs text-slate-400">
+                      <MapPin className="size-3" aria-hidden /> {doc.municipio} / {doc.uf}
+                    </div>
+                  </div>
+                  <Switch
+                    checked={isAccepted}
+                    onCheckedChange={(v) => toggleContract(doc.id, v)}
+                    aria-label={`Exibição pública de ${doc.nome}`}
+                  />
+                </li>
+              );
+            })}
+          </ul>
+
+          {filteredDoctors.length > visibleDoctors.length && (
+            <div className="border-t border-slate-100 bg-slate-50/50 p-3 text-center">
+              <Button variant="outline" size="sm" onClick={() => setVisibleCount((c) => c + PAGE_SIZE)} className="rounded-full bg-white">
+                Mostrar mais ({visibleDoctors.length.toLocaleString("pt-BR")} de {filteredDoctors.length.toLocaleString("pt-BR")})
+              </Button>
             </div>
-          ) : (
-            <div className="overflow-x-auto border border-slate-200/60 rounded-xl shadow-sm">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-slate-50 text-[10px] uppercase font-bold text-slate-500 border-b border-slate-200/60">
-                    <th className="py-3.5 px-4 font-bold">Médico</th>
-                    <th className="py-3.5 px-4 font-bold">Conselho / Especialidade</th>
-                    <th className="py-3.5 px-4 font-bold">Localidade</th>
-                    <th className="py-3.5 px-4 font-bold text-center">Contrato Ativo (Público)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-sm text-slate-700">
-                  {visibleDoctors.map((doc) => {
-                    const isAccepted = doc.contratoAceito ?? true;
-                    return (
-                      <tr key={doc.id} className="hover:bg-slate-50/50 transition-colors">
-                        <td className="py-3.5 px-4 font-bold text-slate-900">{doc.nome}</td>
-                        <td className="py-3.5 px-4">
-                          <div className="flex flex-col">
-                            <span className="font-semibold text-xs text-slate-500">{doc.numeroDoConselho}</span>
-                            <span className="text-[11px] text-blue-600 font-semibold">{doc.especialidade}</span>
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-4 text-xs text-slate-500 font-medium">
-                          {doc.municipio} - {doc.uf}
-                        </td>
-                        <td className="py-3.5 px-4 text-center">
-                          <div className="inline-flex items-center justify-center">
-                            <label className="relative flex items-center justify-center cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={isAccepted}
-                                onChange={async (e) => {
-                                  const newVal = e.target.checked;
-                                  // Optimistic UI update
-                                  setDoctorsList(prev =>
-                                    prev.map(d => d.id === doc.id ? { ...d, contratoAceito: newVal } : d)
-                                  );
-                                  const res = await toggleContractAcceptance(doc.id, newVal);
-                                  if (!res.success) {
-                                    alert("Falha ao atualizar status: " + res.message);
-                                    // Revert optimistic update
-                                    setDoctorsList(prev =>
-                                      prev.map(d => d.id === doc.id ? { ...d, contratoAceito: !newVal } : d)
-                                    );
-                                  }
-                                }}
-                                className="w-5 h-5 rounded border-slate-300 text-[#005CFF] focus:ring-[#005CFF] transition-all cursor-pointer accent-[#005CFF]"
-                              />
-                            </label>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-              {filteredDoctors.length > visibleDoctors.length && (
-                <div className="p-3 text-center border-t border-slate-100 bg-slate-50/50">
-                  <button
-                    onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
-                    className="px-4 py-1.5 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 transition-all active:scale-95"
-                  >
-                    Mostrar mais ({visibleDoctors.length} de {filteredDoctors.length})
-                  </button>
-                </div>
-              )}
-            </div>
-          )
-  ), [isListEmpty, visibleDoctors, filteredDoctors.length]);
+          )}
+        </>
+      ),
+    [isListEmpty, visibleDoctors, filteredDoctors.length]
+  );
+
+  const progress =
+    scraperRunning && statsTotalPages > 0 ? Math.min(100, Math.round((statsCurrentPage / statsTotalPages) * 100)) : 0;
+  const disabledForm = scraperRunning || initiatingScraper;
+  const cardCls = "rounded-2xl bg-white shadow-[0_4px_24px_rgba(43,57,144,0.08)]";
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col font-sans">
-      
-      {/* Header (Carteira de Saúde) */}
-      <header className="bg-white border-b border-slate-100 sticky top-0 z-40 shadow-sm transition-all duration-300">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 sm:w-12 sm:h-12 bg-gradient-to-tr from-[#005CFF] to-[#2B3990] rounded-xl flex items-center justify-center text-white shadow-md shadow-blue-200">
-              <Compass className="w-6 h-6 animate-pulse" />
-            </div>
-            <div>
-              <span className="text-xl sm:text-2xl font-bold tracking-tight bg-gradient-to-r from-[#005CFF] to-[#2B3990] bg-clip-text text-transparent">
-                Carteira de Saúde
-              </span>
-              <span className="hidden sm:block text-xs font-semibold text-[#005CFF] tracking-wider uppercase ml-0.5">
-                Portal de Busca Médica
-              </span>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <Link
-              href="/"
-              className="flex items-center gap-1.5 px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl text-xs sm:text-sm font-bold transition-all bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200"
-            >
-              <Compass className="w-4 h-4" />
-              <span>Médicos</span>
-            </Link>
+    <div className="min-h-screen bg-brand-soft font-sans text-slate-800">
+      <BrandHeader />
 
-            <Link
-              href="/scraper"
-              className="flex items-center gap-1.5 px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl text-xs sm:text-sm font-bold transition-all bg-slate-900 text-white shadow-md"
-            >
-              <Terminal className="w-4 h-4" />
-              <span>Coleta (Scraper)</span>
-            </Link>
+      <main className="mx-auto w-full max-w-[1600px] space-y-5 px-4 py-5 sm:px-6 sm:py-8">
+        {/* Título + status */}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-brand sm:text-3xl">Coleta de dados</h1>
+            <p className="mt-0.5 text-sm text-slate-500">
+              Colete perfis do Doctoralia por cidade. Cada médico coletado entra automaticamente na Central de Leads.
+            </p>
           </div>
+          {scraperRunning ? (
+            scraperPaused ? (
+              <Badge className="h-8 gap-1.5 rounded-full border-amber-200 bg-amber-50 px-3 text-sm text-amber-700">
+                <Pause aria-hidden /> Pausado
+              </Badge>
+            ) : (
+              <Badge className="h-8 gap-1.5 rounded-full border-brand-soft-strong bg-white px-3 text-sm text-brand">
+                <Loader2 className="animate-spin" aria-hidden /> Coletando…
+              </Badge>
+            )
+          ) : (
+            <Badge variant="outline" className="h-8 gap-1.5 rounded-full bg-white px-3 text-sm text-slate-600">
+              <CircleDot aria-hidden /> Inativo
+            </Badge>
+          )}
         </div>
-      </header>
 
-      {/* Main Scraper Panel */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 pt-8 relative z-20">
-        
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-lg p-6 mb-8 transition-all duration-300">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between border-b border-slate-100 pb-4 mb-4 gap-4">
+        {/* Indicadores */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className={`${cardCls} flex items-center gap-3 p-4`}>
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
+              <Users className="size-5" aria-hidden />
+            </span>
             <div>
-              <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                <Terminal className="w-5 h-5 text-[#005CFF]" />
-                Painel de Coleta Automatizada (Doctoralia Scraping)
-              </h3>
-              <p className="text-xs text-slate-500 mt-1">
-                Dispare o robô de raspagem para colher perfis reais diretamente do site do Doctoralia e salvar na base.
-              </p>
-            </div>
-            <div className="flex items-center gap-2 text-xs font-semibold">
-              <span className="text-slate-500">Status:</span>
-              {scraperRunning ? (
-                scraperPaused ? (
-                  <span className="flex items-center gap-1.5 px-2.5 py-1 bg-amber-50 text-amber-600 rounded-full border border-amber-200">
-                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-                    Pausado
-                  </span>
-                ) : (
-                  <span className="flex items-center gap-1.5 px-2.5 py-1 bg-blue-50 text-[#005CFF] rounded-full border border-blue-200/55 animate-pulse">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#005CFF]"></span>
-                    Executando...
-                  </span>
-                )
-              ) : (
-                <span className="flex items-center gap-1.5 px-2.5 py-1 bg-slate-100 text-slate-600 rounded-full border border-slate-200">
-                  <span className="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
-                  Inativo
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Scraper Status Indicators */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-            <div className="bg-blue-50 border border-blue-200/50 rounded-xl p-4 flex flex-col justify-between shadow-sm">
-              <span className="text-[10px] uppercase font-bold text-blue-600 tracking-wider">
-                Médicos Encontrados / Capturados
-              </span>
-              <div className="flex items-baseline gap-1 mt-1">
-                <span className="text-2xl font-extrabold text-blue-900">
-                  {scraperRunning ? statsDoctorsFound : "-"}
-                </span>
-                <span className="text-xs text-blue-600 font-medium ml-1">profissionais</span>
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Médicos capturados</div>
+              <div className="text-2xl font-bold tabular-nums text-slate-900">
+                {scraperRunning ? statsDoctorsFound.toLocaleString("pt-BR") : "—"}
               </div>
             </div>
+          </div>
 
-            <div className="bg-slate-50 border border-slate-200/50 rounded-xl p-4 flex flex-col justify-between shadow-sm relative">
-              <div className="flex justify-between items-start">
-                <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">
-                  Total de Páginas de Busca
-                </span>
-                {!scraperRunning && (
-                  <button
-                    onClick={handleVerifyPages}
-                    disabled={verifyingPages || !scrapeCity.trim()}
-                    className="text-[9px] font-bold text-[#005CFF] hover:underline uppercase disabled:opacity-50"
-                  >
-                    {verifyingPages ? "Consultando..." : "Verificar"}
-                  </button>
+          <div className={`${cardCls} flex items-center gap-3 p-4`}>
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
+              <Layers className="size-5" aria-hidden />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Páginas de busca</div>
+              <div className="text-2xl font-bold tabular-nums text-slate-900">{statsTotalPages > 0 ? statsTotalPages : "—"}</div>
+            </div>
+            {!scraperRunning && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleVerifyPages}
+                disabled={verifyingPages || !scrapeCity.trim()}
+                className="text-brand"
+              >
+                {verifyingPages ? <Loader2 className="animate-spin" /> : <SearchCheck />}
+                {verifyingPages ? "Consultando…" : "Verificar"}
+              </Button>
+            )}
+          </div>
+
+          <div className={`${cardCls} flex items-center gap-3 p-4`}>
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+              <Gauge className="size-5" aria-hidden />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Progresso</span>
+                {scraperRunning && statsTotalPages > 0 && <span className="text-xs font-semibold text-emerald-700">{progress}%</span>}
+              </div>
+              <div className="text-2xl font-bold tabular-nums text-slate-900">
+                {scraperRunning && statsCurrentPage > 0 ? `Pág. ${statsCurrentPage}` : "—"}
+                {scraperRunning && statsTotalPages > 0 && (
+                  <span className="ml-1 text-sm font-medium text-slate-400">de {statsTotalPages}</span>
                 )}
               </div>
-              <div className="flex items-baseline gap-1 mt-1">
-                <span className="text-2xl font-extrabold text-slate-800">
-                  {statsTotalPages > 0 ? statsTotalPages : "-"}
-                </span>
-                <span className="text-xs text-slate-500 font-medium ml-1">
-                  {verifyingPages ? "consultando Doctoralia..." : "detectadas na paginação"}
-                </span>
-              </div>
-            </div>
-
-            <div className="bg-emerald-50 border border-emerald-200/50 rounded-xl p-4 flex flex-col justify-between shadow-sm">
-              <span className="text-[10px] uppercase font-bold text-emerald-600 tracking-wider">
-                Progresso da Coleta
-              </span>
-              <div className="flex items-baseline gap-1 mt-1">
-                <span className="text-2xl font-extrabold text-emerald-800">
-                  {scraperRunning && statsCurrentPage > 0 ? `Página ${statsCurrentPage}` : "Página -"}
-                </span>
-                <span className="text-xs text-emerald-500 font-medium ml-1">
-                  {scraperRunning && statsTotalPages > 0 ? `de ${statsTotalPages}` : ""}
-                </span>
+              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${progress}%` }} />
               </div>
             </div>
           </div>
+        </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Form Input fields */}
-            <div className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  Cidade / Estado para Busca
-                </label>
-                <input
-                  type="text"
-                  value={scrapeCity}
-                  onChange={(e) => setScrapeCity(e.target.value)}
-                  placeholder="Ex: Curitiba, PR"
-                  disabled={scraperRunning || initiatingScraper}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#005CFF] focus:border-[#005CFF] transition-all disabled:opacity-50"
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+          {/* Configuração */}
+          <section className={`${cardCls} space-y-4 p-5`}>
+            <h2 className="flex items-center gap-2 text-sm font-bold text-brand-dark">
+              <Rocket className="size-4 text-brand" aria-hidden /> Configurar coleta
+            </h2>
+
+            <label className="block space-y-1.5">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+                <MapPin className="size-3.5 text-brand" aria-hidden /> Cidade / Estado
+              </span>
+              <Input
+                value={scrapeCity}
+                onChange={(e) => setScrapeCity(e.target.value)}
+                placeholder="Ex.: Curitiba, PR"
+                disabled={disabledForm}
+              />
+              <span className="flex items-start gap-1 text-[11px] text-slate-400">
+                <Info className="mt-px size-3 shrink-0" aria-hidden /> Para várias cidades, separe com “;” — ex.: Niterói, RJ; Maricá, RJ
+              </span>
+            </label>
+
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block space-y-1.5">
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+                  <Hash className="size-3.5 text-brand" aria-hidden /> Página inicial
+                </span>
+                <Input
+                  type="number"
+                  min={1}
+                  value={startPageInput}
+                  onChange={(e) => setStartPageInput(e.target.value)}
+                  placeholder="Ex.: 12"
+                  disabled={disabledForm}
                 />
-              </div>
+              </label>
+              <label className="block space-y-1.5">
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+                  <ListOrdered className="size-3.5 text-brand" aria-hidden /> Item inicial
+                </span>
+                <Input
+                  type="number"
+                  min={1}
+                  value={startItemInput}
+                  onChange={(e) => setStartItemInput(e.target.value)}
+                  placeholder="Ex.: 5"
+                  disabled={disabledForm}
+                />
+              </label>
+            </div>
 
-              {/* Start Page & Item Resume Settings */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                    Página Inicial
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={startPageInput}
-                    onChange={(e) => setStartPageInput(e.target.value)}
-                    placeholder="Ex: 277"
-                    disabled={scraperRunning || initiatingScraper}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#005CFF] focus:border-[#005CFF] transition-all disabled:opacity-50"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                    Item Inicial
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={startItemInput}
-                    onChange={(e) => setStartItemInput(e.target.value)}
-                    placeholder="Ex: 13"
-                    disabled={scraperRunning || initiatingScraper}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#005CFF] focus:border-[#005CFF] transition-all disabled:opacity-50"
-                  />
-                </div>
-              </div>
+            <div className="space-y-2 pt-1">
+              <Button onClick={triggerScraper} disabled={disabledForm || !scrapeCity.trim()} className="h-11 w-full rounded-full font-bold">
+                {initiatingScraper ? (
+                  <>
+                    <Loader2 className="animate-spin" /> Iniciando…
+                  </>
+                ) : scraperRunning ? (
+                  <>
+                    <Loader2 className="animate-spin" /> Coletando dados…
+                  </>
+                ) : (
+                  <>
+                    <Play /> Iniciar coleta
+                  </>
+                )}
+              </Button>
 
-              <div className="space-y-2">
-                <button
-                  onClick={triggerScraper}
-                  disabled={scraperRunning || initiatingScraper || !scrapeCity.trim()}
-                  className="w-full py-2.5 px-4 bg-[#005CFF] text-white rounded-lg text-sm font-semibold hover:bg-[#005CFF]/90 active:bg-[#005CFF]/85 transition-colors shadow-md shadow-blue-100 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+              {scraperRunning && (
+                <Button
+                  variant="outline"
+                  onClick={async () => {
+                    const newPaused = !scraperPaused;
+                    await pauseScrapeSession(newPaused);
+                    setScraperPaused(newPaused);
+                  }}
+                  className={`h-11 w-full rounded-full font-bold ${
+                    scraperPaused
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                      : "border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100"
+                  }`}
                 >
-                  {initiatingScraper ? (
+                  {scraperPaused ? (
                     <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      Iniciando...
-                    </>
-                  ) : scraperRunning ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      Coletando dados...
+                      <Play /> Retomar coleta
                     </>
                   ) : (
                     <>
-                      <RefreshCw className="w-4 h-4" />
-                      Iniciar Coleta no Doctoralia
+                      <Pause /> Pausar coleta
                     </>
                   )}
-                </button>
-
-                {scraperRunning && (
-                  <button
-                    onClick={async () => {
-                      const newPaused = !scraperPaused;
-                      await pauseScrapeSession(newPaused);
-                      setScraperPaused(newPaused);
-                    }}
-                    className={`w-full py-2.5 px-4 rounded-lg text-sm font-semibold transition-colors flex items-center justify-center gap-2 border ${
-                      scraperPaused
-                        ? "bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-500 shadow-md shadow-emerald-100"
-                        : "bg-amber-500 hover:bg-amber-600 text-white border-amber-400 shadow-md shadow-amber-100"
-                    }`}
-                  >
-                    {scraperPaused ? (
-                      <>
-                        <Play className="w-4 h-4 fill-current" />
-                        Retomar Coleta
-                      </>
-                    ) : (
-                      <>
-                        <Pause className="w-4 h-4 fill-current" />
-                        Pausar Coleta
-                      </>
-                    )}
-                  </button>
-                )}
-              </div>
+                </Button>
+              )}
             </div>
+          </section>
 
-            {/* Logs Console Terminal */}
-            <div 
+          {/* Log */}
+          <section className="flex min-h-[18rem] flex-col overflow-hidden rounded-2xl bg-slate-950 shadow-[0_4px_24px_rgba(43,57,144,0.12)] lg:col-span-2">
+            <div className="flex items-center gap-2 border-b border-slate-800 px-4 py-2.5">
+              <Terminal className="size-4 text-emerald-400" aria-hidden />
+              <span className="text-xs font-semibold text-slate-300">Log da coleta</span>
+              {scraperRunning && !scraperPaused && (
+                <span className="ml-auto inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-400">
+                  <span className="size-1.5 animate-pulse rounded-full bg-emerald-400" /> ao vivo
+                </span>
+              )}
+            </div>
+            <div
               ref={consoleContainerRef}
-              className="lg:col-span-2 flex flex-col h-56 bg-slate-950 text-emerald-400 rounded-xl p-4 font-mono text-xs overflow-y-auto shadow-inner border border-slate-800 relative scrollbar-thin scrollbar-thumb-slate-800"
+              className="h-64 flex-1 space-y-1 overflow-y-auto p-4 font-mono text-xs text-emerald-400 lg:h-auto lg:max-h-[22rem]"
             >
-              <div className="sticky top-0 right-0 float-right text-slate-600 select-none text-[10px] uppercase font-bold tracking-wider bg-slate-950/80 px-2 py-0.5 rounded backdrop-blur-sm z-10">
-                Terminal Logs
-              </div>
-              <div className="space-y-1 mt-6">
-                {scraperLogs ? (
-                  scraperLogs.split("\n").map((line, idx) => (
-                    <div key={idx} className={line.startsWith("[ERRO]") ? "text-red-400" : line.startsWith("[DB]") ? "text-cyan-400" : ""}>
-                      {line}
-                    </div>
-                  ))
-                ) : (
-                  <div className="text-slate-500 italic">Nenhum log de coleta disponível. Pressione 'Iniciar Coleta' para ver o progresso aqui.</div>
-                )}
-              </div>
+              {scraperLogs ? (
+                scraperLogs.split("\n").map((line, idx) => (
+                  <div
+                    key={idx}
+                    className={line.startsWith("[ERRO]") ? "text-red-400" : line.startsWith("[SISTEMA]") ? "text-sky-300" : ""}
+                  >
+                    {line}
+                  </div>
+                ))
+              ) : (
+                <div className="italic text-slate-500">Nenhum log ainda. Clique em “Iniciar coleta” para acompanhar o progresso aqui.</div>
+              )}
             </div>
-          </div>
+          </section>
         </div>
 
-        {/* Doctors Contract Management Section */}
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-lg p-6 mt-8 transition-all duration-300">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-100 pb-4 mb-6 gap-2">
+        {/* Médicos coletados */}
+        <section className={`${cardCls} overflow-hidden`}>
+          <div className="flex flex-col gap-3 border-b border-slate-100 p-5 md:flex-row md:items-center md:justify-between">
             <div>
-              <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                <Compass className="w-5 h-5 text-[#005CFF]" />
-                Gerenciamento de Médicos (Liberação de Contratos)
-              </h3>
-              <p className="text-xs text-slate-500 mt-1">
-                Marque ou desmarque os médicos para liberar a exibição pública na busca e no mapa.
-              </p>
+              <h2 className="flex items-center gap-2 text-sm font-bold text-brand-dark">
+                <BadgeCheck className="size-4 text-brand" aria-hidden /> Médicos coletados
+                <Badge variant="secondary" className="rounded-full">
+                  {doctorsList.length.toLocaleString("pt-BR")}
+                </Badge>
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">Ative ou oculte a exibição pública de cada médico na busca e no mapa.</p>
             </div>
-            <button
-              onClick={refreshDoctors}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 transition-all active:scale-95 w-fit"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>Atualizar Lista</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <div className="relative min-w-0 flex-1 md:w-72 md:flex-none">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+                <Input
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setVisibleCount(PAGE_SIZE);
+                  }}
+                  placeholder="Buscar médico pelo nome…"
+                  className="pl-9"
+                />
+              </div>
+              <Button variant="outline" onClick={refreshDoctors} className="shrink-0" aria-label="Atualizar lista">
+                <RefreshCw /> <span className="hidden sm:inline">Atualizar</span>
+              </Button>
+            </div>
           </div>
-
-          {/* Search/Filter Input */}
-          <div className="mb-6 max-w-sm">
-            <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1.5">
-              Buscar Médico por Nome
-            </label>
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setVisibleCount(PAGE_SIZE);
-              }}
-              placeholder="Digite o nome do médico para filtrar..."
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#005CFF] focus:border-[#005CFF] transition-all"
-            />
-          </div>
-
           {doctorsTable}
-        </div>
-
+        </section>
       </main>
-
     </div>
   );
 }
