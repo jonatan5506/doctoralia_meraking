@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { dualWrite } from "@/lib/dualWrite";
 import { Prisma } from "@prisma/client";
 import { spawn } from "child_process";
 import * as fs from "fs";
@@ -490,10 +491,10 @@ export async function getAllDoctors(): Promise<DoctorResult[]> {
 
 export async function toggleContractAcceptance(doctorId: string, accepted: boolean): Promise<{ success: boolean; message?: string }> {
   try {
-    await prisma.doctor.update({
+    await dualWrite((db) => db.doctor.update({
       where: { id: doctorId },
       data: { contratoAceito: accepted }
-    });
+    }));
     return { success: true };
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);

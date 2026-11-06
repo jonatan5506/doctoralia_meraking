@@ -1,6 +1,8 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { dualWrite, readDb } from "@/lib/dualWrite";
+import { randomUUID } from "crypto";
 import municipiosData from "@/lib/municipios_brasil.json";
 import { Prisma } from "@prisma/client";
 import {
@@ -17,6 +19,8 @@ import {
   IMPORT_ALLOWED_FIELDS,
   type ImportHeaderValidation,
 } from "@/lib/leads";
+import { isImportAllowed } from "@/lib/leads";
+import { IMPORT_MAX_ROWS, isImportOrigem, validateImportRow } from "@/lib/importValidation";
 
 const EXPORT_LIMIT = 50000;
 
@@ -52,6 +56,8 @@ function buildWhere(f: LeadFilters): Prisma.LeadWhereInput {
 
   if (f.status?.length) AND.push({ status: { in: f.status } });
   if (f.origem?.length) AND.push({ origem: { in: f.origem } });
+  if (f.origemPerfil?.length)
+    AND.push({ origemPerfil: { in: f.origemPerfil.map((x) => normalizeInstagram(x)).filter((x): x is string => !!x) } });
   if (f.nicho?.length) AND.push({ nicho: { in: f.nicho } });
   if (f.subnicho?.trim()) AND.push({ subnicho: { contains: f.subnicho.trim(), mode: ci } });
   if (f.uf) AND.push({ uf: f.uf });
@@ -135,17 +141,19 @@ export interface LeadFilterOptions {
   tags: string[];
   responsaveis: string[];
   origens: string[];
+  origensPerfil: string[];
   total: number;
 }
 
 export async function getLeadFilterOptions(): Promise<LeadFilterOptions> {
-  const [nichos, ufs, resp, origens, tagRows, total] = await Promise.all([
+  const [nichos, ufs, resp, origens, tagRows, total, perfis] = await Promise.all([
     prisma.lead.findMany({ where: { nicho: { not: null } }, distinct: ["nicho"], select: { nicho: true } }),
     prisma.lead.findMany({ where: { uf: { not: null } }, distinct: ["uf"], select: { uf: true } }),
     prisma.lead.findMany({ where: { responsavel: { not: null } }, distinct: ["responsavel"], select: { responsavel: true } }),
     prisma.lead.findMany({ distinct: ["origem"], select: { origem: true } }),
     prisma.$queryRaw<{ tag: string }[]>`SELECT DISTINCT unnest("tags") AS tag FROM "Lead" ORDER BY 1 LIMIT 1000`,
     prisma.lead.count(),
+    prisma.lead.findMany({ where: { origemPerfil: { not: null } }, distinct: ["origemPerfil"], select: { origemPerfil: true } }),
   ]);
   const sorted = (a: (string | null)[]) =>
     Array.from(new Set(a.filter((x): x is string => !!x))).sort((x, y) => x.localeCompare(y, "pt-BR"));
@@ -154,6 +162,7 @@ export async function getLeadFilterOptions(): Promise<LeadFilterOptions> {
     ufs: sorted(ufs.map((u) => u.uf)),
     responsaveis: sorted(resp.map((r) => r.responsavel)),
     origens: sorted(origens.map((o) => o.origem)),
+    origensPerfil: sorted(perfis.map((p) => p.origemPerfil)),
     tags: sorted(tagRows.map((t) => t.tag)),
     total,
   };
@@ -195,6 +204,7 @@ function sanitizePatch(patch: LeadEditable): Prisma.LeadUpdateInput {
   for (const k of textFields) {
     if (k in patch) data[k] = clean(patch[k] as string | null);
   }
+  if ("origemPerfil" in patch) data.origemPerfil = normalizeInstagram(patch.origemPerfil) ?? null;
   if ("nome" in patch) {
     const n = clean(patch.nome);
     if (!n) throw new Error("O nome não pode ficar vazio.");
@@ -233,7 +243,7 @@ export async function updateLead(
   patch: LeadEditable
 ): Promise<{ success: true; lead: LeadRow } | { success: false; message: string }> {
   try {
-    const lead = await prisma.lead.update({ where: { id }, data: sanitizePatch(patch) });
+    const lead = await dualWrite((db) => db.lead.update({ where: { id }, data: sanitizePatch(patch) }));
     return { success: true, lead: toRow(lead) };
   } catch (e) {
     return { success: false, message: e instanceof Error ? e.message : String(e) };
@@ -251,24 +261,24 @@ export async function bulkUpdateLeads(
   try {
     if (!ids.length) return { success: true, count: 0 };
     if (action.type === "status") {
-      const r = await prisma.lead.updateMany({ where: { id: { in: ids } }, data: sanitizePatch({ status: action.status }) as Prisma.LeadUpdateManyMutationInput });
+      const r = await dualWrite((db) => db.lead.updateMany({ where: { id: { in: ids } }, data: sanitizePatch({ status: action.status }) as Prisma.LeadUpdateManyMutationInput }));
       return { success: true, count: r.count };
     }
     if (action.type === "responsavel") {
-      const r = await prisma.lead.updateMany({ where: { id: { in: ids } }, data: { responsavel: clean(action.responsavel) } });
+      const r = await dualWrite((db) => db.lead.updateMany({ where: { id: { in: ids } }, data: { responsavel: clean(action.responsavel) } }));
       return { success: true, count: r.count };
     }
     const tag = action.tag.trim();
     if (!tag) return { success: false, count: 0, message: "Tag vazia." };
     if (action.type === "addTag") {
-      const n = await prisma.$executeRaw`
+      const n = await dualWrite((db) => db.$executeRaw`
         UPDATE "Lead" SET "tags" = array_append("tags", ${tag}), "updatedAt" = now()
-        WHERE "id" = ANY(${ids}::text[]) AND NOT (${tag} = ANY("tags"))`;
+        WHERE "id" = ANY(${ids}::text[]) AND NOT (${tag} = ANY("tags"))`);
       return { success: true, count: n };
     }
-    const n = await prisma.$executeRaw`
+    const n = await dualWrite((db) => db.$executeRaw`
       UPDATE "Lead" SET "tags" = array_remove("tags", ${tag}), "updatedAt" = now()
-      WHERE "id" = ANY(${ids}::text[])`;
+      WHERE "id" = ANY(${ids}::text[])`);
     return { success: true, count: n };
   } catch (e) {
     return { success: false, count: 0, message: e instanceof Error ? e.message : String(e) };
@@ -277,7 +287,7 @@ export async function bulkUpdateLeads(
 
 export async function deleteLeads(ids: string[]): Promise<{ success: boolean; count: number; message?: string }> {
   try {
-    const r = await prisma.lead.deleteMany({ where: { id: { in: ids } } });
+    const r = await dualWrite((db) => db.lead.deleteMany({ where: { id: { in: ids } } }));
     return { success: true, count: r.count };
   } catch (e) {
     return { success: false, count: 0, message: e instanceof Error ? e.message : String(e) };
@@ -294,6 +304,7 @@ function inputToCreate(input: LeadInput, defaultOrigin: string): Prisma.LeadCrea
   if (!nome && !instagram) return null;
   const data = sanitizePatch({ ...input, nome: nome || `@${instagram}` }) as Prisma.LeadCreateManyInput;
   data.nome = (nome || `@${instagram}`)!;
+  data.id = randomUUID();
   data.origem = clean(input.origem) || defaultOrigin;
   if (!data.status) data.status = "novo";
   if (instagram) {
@@ -309,11 +320,12 @@ export async function createLead(
   try {
     const data = inputToCreate(input, "manual");
     if (!data) return { success: false, message: "Informe pelo menos o nome ou o @instagram." };
-    if (data.externalId) {
-      const dup = await prisma.lead.findUnique({ where: { externalId: data.externalId } });
+    const externalId = data.externalId;
+    if (externalId) {
+      const dup = await readDb((db) => db.lead.findUnique({ where: { externalId } }));
       if (dup) return { success: false, message: `Já existe um lead com o Instagram @${data.instagram}.` };
     }
-    const lead = await prisma.lead.create({ data });
+    const lead = await dualWrite((db) => db.lead.create({ data }));
     return { success: true, lead: toRow(lead) };
   } catch (e) {
     return { success: false, message: e instanceof Error ? e.message : String(e) };
@@ -322,32 +334,55 @@ export async function createLead(
 
 /** Importa um lote de leads (a página envia em lotes de até 500). Duplicados por @instagram são ignorados. */
 /** Confere no servidor o cabeçalho do arquivo (mesma regra mostrada na tela). */
-export async function checkImportHeaders(headers: string[]): Promise<ImportHeaderValidation> {
-  return validateImportHeaders(headers);
+export async function checkImportHeaders(headers: string[], ignoreUnknown: boolean = false): Promise<ImportHeaderValidation> {
+  const v = validateImportHeaders(headers);
+  return { ...v, ok: isImportAllowed(v, ignoreUnknown) };
 }
 
 /**
  * Importa um lote de leads (a página envia em lotes). O cabeçalho do arquivo é
- * validado de novo aqui: se houver coluna desconhecida, nada é gravado. Só os
+ * validado de novo aqui: se houver coluna desconhecida e `ignoreUnknown` for falso, nada é gravado. Só os
  * campos de IMPORT_ALLOWED_FIELDS são aproveitados; qualquer outro é descartado.
  * Duplicados por @username são ignorados.
  */
 export async function importLeads(
   inputs: LeadInput[],
   origem: string = "instagram",
-  headers: string[] = []
-): Promise<{ success: boolean; created: number; skipped: number; message?: string }> {
+  headers: string[] = [],
+  ignoreUnknown: boolean = false
+): Promise<{
+  success: boolean;
+  created: number;
+  skipped: number;
+  message?: string;
+  invalid?: number;
+  invalidRows?: { line: number; message: string }[];
+}> {
   try {
+    if (inputs.length > IMPORT_MAX_ROWS) {
+      return { success: false, created: 0, skipped: 0, message: `Lote com mais de ${IMPORT_MAX_ROWS} linhas.` };
+    }
+    if (!isImportOrigem(origem)) {
+      return { success: false, created: 0, skipped: 0, message: "Origem inválida." };
+    }
     const check = validateImportHeaders(headers);
-    if (!check.ok) {
+    if (!isImportAllowed(check, ignoreUnknown)) {
       const parts: string[] = [];
       if (check.unknown.length) parts.push(`colunas não reconhecidas: ${check.unknown.join(", ")}`);
       if (check.duplicated.length) parts.push(`colunas repetidas: ${check.duplicated.join(", ")}`);
       if (check.missingRequired.length) parts.push(`colunas obrigatórias ausentes: ${check.missingRequired.join(", ")}`);
       return { success: false, created: 0, skipped: 0, message: `Arquivo recusado — ${parts.join("; ")}.` };
     }
+    // Valida cada linha no servidor: linhas inválidas são rejeitadas e listadas, sem travar o lote.
+    const validRows: LeadInput[] = [];
+    const invalidRows: { line: number; message: string }[] = [];
+    inputs.forEach((raw, idx) => {
+      const v = validateImportRow(raw);
+      if (v.ok) validRows.push(v.data as LeadInput);
+      else invalidRows.push({ line: idx + 1, message: v.message });
+    });
     const allowed = new Set<string>(IMPORT_ALLOWED_FIELDS);
-    const data = inputs
+    const data = validRows
       .map((raw) => {
         const i = Object.fromEntries(Object.entries(raw).filter(([k]) => allowed.has(k))) as LeadInput;
         i.nome = i.nome ?? "";
@@ -359,8 +394,14 @@ export async function importLeads(
         }
       })
       .filter((x): x is Prisma.LeadCreateManyInput => !!x);
-    const r = await prisma.lead.createMany({ data, skipDuplicates: true });
-    return { success: true, created: r.count, skipped: inputs.length - r.count };
+    const r = await dualWrite((db) => db.lead.createMany({ data, skipDuplicates: true }));
+    return {
+      success: true,
+      created: r.count,
+      skipped: inputs.length - r.count - invalidRows.length,
+      invalid: invalidRows.length,
+      invalidRows: invalidRows.slice(0, 5),
+    };
   } catch (e) {
     return { success: false, created: 0, skipped: 0, message: e instanceof Error ? e.message : String(e) };
   }

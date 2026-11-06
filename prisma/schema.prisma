@@ -58,6 +58,7 @@ model Lead {
   responsavel String?
   observacoes String?
   origem      String   @default("manual") // instagram | doctoralia | importacao | manual
+  origemPerfil String? // @ da conta do Instagram de onde o seguidor veio (sem "@")
   externalId  String?  @unique // chave de deduplicação: "doctor:<id>", "instagram:<handle>"
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -65,6 +66,7 @@ model Lead {
   @@index([nicho])
   @@index([status])
   @@index([origem])
+  @@index([origemPerfil])
   @@index([uf, cidade])
   @@index([createdAt])
   @@index([genero])

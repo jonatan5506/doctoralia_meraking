@@ -27,7 +27,7 @@ import {
 const PAGE_SIZE = 50;
 
 // ---------- filtros <-> URL (permite compartilhar uma busca por link) ----------
-const ARRAY_KEYS = ["status", "origem", "nicho", "tags", "genero", "tipoEntidade"] as const;
+const ARRAY_KEYS = ["status", "origem", "origemPerfil", "nicho", "tags", "genero", "tipoEntidade"] as const;
 const BOOL_KEYS = ["temWhatsapp", "temEmail", "temInstagram"] as const;
 const NUM_KEYS = ["seguidoresMin", "seguidoresMax"] as const;
 const STR_KEYS = ["q", "subnicho", "uf", "cidade", "responsavel", "criadoDe", "criadoAte"] as const;
@@ -82,6 +82,7 @@ function describeFilters(f: LeadFilters): string {
   if (f.subnicho) parts.push(`subnicho: ${f.subnicho}`);
   if (f.uf || f.cidade) parts.push(`local: ${[f.cidade, f.uf].filter(Boolean).join(" / ")}`);
   if (f.tags?.length) parts.push(`tags: ${f.tags.join(", ")}`);
+  if (f.origemPerfil?.length) parts.push(`conta de origem: ${f.origemPerfil.map((x) => "@" + x).join(", ")}`);
   if (f.genero?.length) parts.push(`gênero: ${f.genero.map(genderLabel).join(", ")}`);
   if (f.tipoEntidade?.length) parts.push(`tipo: ${f.tipoEntidade.map(entityTypeLabel).join(", ")}`);
   if (f.responsavel) parts.push(`responsável: ${f.responsavel === "__none__" ? "nenhum" : f.responsavel}`);
@@ -505,9 +506,9 @@ function LeadsPage() {
               </div>
             ) : (
               <>
-              <div className="hidden overflow-x-auto md:block">
+              <div className="hidden overflow-auto md:block max-h-[calc(100vh-18rem)]">
                 <table className={`w-full text-left text-sm ${loading ? "opacity-60" : ""}`}>
-                  <thead>
+                  <thead className="sticky top-0 z-10 bg-slate-50">
                     <tr className="border-b border-slate-100 bg-slate-50/60 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                       <th className="w-10 px-4 py-3">
                         <input

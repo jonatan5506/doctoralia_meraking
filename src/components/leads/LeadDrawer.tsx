@@ -41,6 +41,7 @@ function toDraft(l: LeadRow | null): Draft {
     responsavel: l?.responsavel ?? "",
     observacoes: l?.observacoes ?? "",
     origem: l?.origem ?? "manual",
+    origemPerfil: l?.origemPerfil ?? "",
     genero: l?.genero ?? "desconhecido",
     tipoEntidade: l?.tipoEntidade ?? "pessoal",
   };

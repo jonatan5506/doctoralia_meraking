@@ -3,8 +3,10 @@
 // nem têm status/tags/observações alterados.
 //
 // Uso:  npx tsx scripts/sync_doctors_to_leads.ts
-import { prisma } from "../src/lib/prisma";
+import { prisma, prismaLocal } from "../src/lib/prisma";
 import { doctorToLeadData } from "../src/lib/leads";
+import { dualWrite } from "../src/lib/dualWrite";
+import { randomUUID } from "crypto";
 
 async function main() {
   const BATCH = 1000;
@@ -18,10 +20,8 @@ async function main() {
       orderBy: { id: "asc" },
     });
     if (doctors.length === 0) break;
-    const res = await prisma.lead.createMany({
-      data: doctors.map((d) => ({ ...doctorToLeadData(d), createdAt: d.createdAt })),
-      skipDuplicates: true,
-    });
+    const rows = doctors.map((d) => ({ id: randomUUID(), ...doctorToLeadData(d), createdAt: d.createdAt }));
+    const res = await dualWrite((db) => db.lead.createMany({ data: rows, skipDuplicates: true }));
     total += doctors.length;
     created += res.count;
     cursor = doctors[doctors.length - 1].id;
@@ -35,4 +35,4 @@ main()
     console.error(e);
     process.exit(1);
   })
-  .finally(() => prisma.$disconnect());
+  .finally(() => Promise.all([prisma.$disconnect(), prismaLocal?.$disconnect()]));

@@ -126,7 +126,7 @@ export default function FiltersPanel({
   const n = (v?: unknown[]) => v?.length ?? 0;
   const sections = [
     { id: "status", title: "Status", icon: ListChecks, active: n(filters.status), defaultOpen: true },
-    { id: "origem", title: "Origem", icon: Waypoints, active: n(filters.origem) },
+    { id: "origem", title: "Origem", icon: Waypoints, active: n(filters.origem) + n(filters.origemPerfil) },
     { id: "nicho", title: "Nicho", icon: Briefcase, active: n(filters.nicho) + (filters.subnicho ? 1 : 0) },
     { id: "local", title: "Localização", icon: MapPin, active: (filters.uf ? 1 : 0) + (filters.cidade ? 1 : 0) },
     { id: "genero", title: "Gênero", icon: Users, active: n(filters.genero) },
@@ -175,12 +175,29 @@ export default function FiltersPanel({
       />
     ),
     origem: (
-      <CheckList
-        id="origem"
-        options={LEAD_ORIGINS.map((o) => ({ value: o.value, label: o.label, icon: ORIGIN_ICONS[o.value] }))}
-        selected={filters.origem ?? []}
-        onChange={(v) => set({ origem: v })}
-      />
+      <div className="space-y-3">
+        <CheckList
+          id="origem"
+          options={LEAD_ORIGINS.map((o) => ({ value: o.value, label: o.label, icon: ORIGIN_ICONS[o.value] }))}
+          selected={filters.origem ?? []}
+          onChange={(v) => set({ origem: v })}
+        />
+        {(filters.origem ?? []).includes("instagram") && (
+          <div className="space-y-1.5 border-t border-slate-100 pt-3">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Conta de origem (Instagram)</p>
+            {options?.origensPerfil.length ? (
+              <CheckList
+                id="origemPerfil"
+                options={options.origensPerfil.map((x) => ({ value: x, label: `@${x}` }))}
+                selected={filters.origemPerfil ?? []}
+                onChange={(v) => set({ origemPerfil: v })}
+              />
+            ) : (
+              <p className="text-xs text-muted-foreground">Nenhuma conta de origem cadastrada ainda.</p>
+            )}
+          </div>
+        )}
+      </div>
     ),
     nicho: (
       <div className="space-y-2">

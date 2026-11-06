@@ -82,6 +82,7 @@ export interface LeadRow {
   responsavel: string | null;
   observacoes: string | null;
   origem: string;
+  origemPerfil: string | null;
   createdAt: string; // ISO
   updatedAt: string; // ISO
 }
@@ -92,6 +93,7 @@ export interface LeadFilters {
   q?: string;
   status?: string[];
   origem?: string[];
+  origemPerfil?: string[]; // conta do Instagram de origem (sem "@")
   nicho?: string[];
   subnicho?: string;
   uf?: string;
@@ -117,6 +119,7 @@ export type LeadEditable = Partial<
     | "nome" | "instagram" | "whatsapp" | "telefone" | "email" | "nicho" | "subnicho"
     | "cidade" | "uf" | "tags" | "seguidores" | "bio" | "perfilUrl" | "site"
     | "registro" | "status" | "responsavel" | "observacoes" | "origem" | "genero" | "tipoEntidade"
+    | "origemPerfil"
   >
 >;
 
@@ -179,8 +182,10 @@ export function normalizeEntityType(raw: string | null | undefined): "pessoal" |
 export const IMPORT_COLUMNS = [
   { header: "username", field: "instagram", dbColumn: "username_instagram", required: true },
   { header: "first_name", field: "nome", dbColumn: "nome" },
+  { header: "full_name", field: "nomeCompleto", dbColumn: "nome (se first_name estiver vazio)" },
   { header: "email", field: "email", dbColumn: "email" },
   { header: "biography", field: "bio", dbColumn: "bio" },
+  { header: "website", field: "site", dbColumn: "site" },
   { header: "phone_number", field: "phone", dbColumn: "telefone / whatsapp" },
   { header: "phone_extension", field: "phoneExt", dbColumn: "telefone / whatsapp (DDI)" },
   { header: "followers", field: "seguidores", dbColumn: "seguidores" },
@@ -194,7 +199,7 @@ export const IMPORT_IGNORED_COLUMNS = ["b2b_b2c", "country", "language"] as cons
 
 /** Campos que o servidor aceita receber numa importação (o resto é descartado). */
 export const IMPORT_ALLOWED_FIELDS = [
-  "nome", "instagram", "email", "bio", "telefone", "whatsapp", "seguidores", "genero", "tipoEntidade", "nicho", "tags",
+  "nome", "instagram", "email", "bio", "site", "telefone", "whatsapp", "seguidores", "genero", "tipoEntidade", "nicho", "tags", "origemPerfil",
 ] as const;
 
 export type ImportColumnCheck = {
@@ -240,6 +245,11 @@ export function validateImportHeaders(headers: string[]): ImportHeaderValidation
     missingRequired,
     missingOptional,
   };
+}
+
+/** Pode importar? Coluna desconhecida só bloqueia se `ignoreUnknown` for falso. */
+export function isImportAllowed(v: ImportHeaderValidation, ignoreUnknown: boolean): boolean {
+  return v.duplicated.length === 0 && v.missingRequired.length === 0 && (ignoreUnknown || v.unknown.length === 0);
 }
 
 /** Junta phone_extension (DDI, ex.: 55) + phone_number. */

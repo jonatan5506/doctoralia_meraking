@@ -2,12 +2,13 @@
 
 import { useMemo, useState } from "react";
 import { X, Upload, CheckCircle2, MinusCircle, XCircle, AlertTriangle } from "lucide-react";
-import { LEAD_ORIGINS, IMPORT_COLUMNS, IMPORT_IGNORED_COLUMNS, validateImportHeaders } from "@/lib/leads";
+import { LEAD_ORIGINS, IMPORT_COLUMNS, IMPORT_IGNORED_COLUMNS, validateImportHeaders, isImportAllowed } from "@/lib/leads";
 import {
   isBrazilianMobile, joinPhone, normalizeEntityType, normalizeGender,
 } from "@/lib/leads";
 import { checkImportHeaders, importLeads, type LeadInput } from "@/app/lead-actions";
 import { readSpreadsheet } from "@/lib/leadExport";
+import { IMPORT_MAX_FILE_BYTES, IMPORT_MAX_TOTAL_ROWS } from "@/lib/importValidation";
 
 /** "12500", "12.500", "12,5K", "1.2M" → número */
 function parseFollowers(v: string): number | null {
@@ -21,7 +22,8 @@ function parseFollowers(v: string): number | null {
   return Number(m[1].replace(/\D/g, "")) || null;
 }
 
-const BATCH = 2000;
+// Lotes de 1.000 linhas mantêm cada envio abaixo do limite de 1 MB das server actions do Next.js.
+const BATCH = 1000;
 
 export default function ImportDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const [rows, setRows] = useState<string[][] | null>(null);
@@ -29,13 +31,22 @@ export default function ImportDialog({ onClose, onDone }: { onClose: () => void;
   const [reading, setReading] = useState(false);
   const [readError, setReadError] = useState<string | null>(null);
   const [origem, setOrigem] = useState("instagram");
+  const [ignoreUnknown, setIgnoreUnknown] = useState(false);
   const [tag, setTag] = useState("");
+  const [contaOrigem, setContaOrigem] = useState("");
   const [progress, setProgress] = useState<string | null>(null);
-  const [result, setResult] = useState<{ created: number; skipped: number; errors: string[] } | null>(null);
+  const [result, setResult] = useState<{
+    created: number;
+    skipped: number;
+    errors: string[];
+    rejected: number;
+    rejectedRows: { line: number; message: string }[];
+  } | null>(null);
 
   const headers = useMemo(() => rows?.[0] ?? [], [rows]);
   const check = useMemo(() => (rows ? validateImportHeaders(headers) : null), [rows, headers]);
   const body = rows ? rows.slice(1) : [];
+  const allowed = !!check && isImportAllowed(check, ignoreUnknown);
 
   async function onFile(f: File) {
     setFileName(f.name);
@@ -44,6 +55,10 @@ export default function ImportDialog({ onClose, onDone }: { onClose: () => void;
     setRows(null);
     if (!/\.(csv|xlsx)$/i.test(f.name)) {
       setReadError("Formato não suportado. Envie um arquivo .csv ou .xlsx.");
+      return;
+    }
+    if (f.size > IMPORT_MAX_FILE_BYTES) {
+      setReadError("Arquivo muito grande (máximo de 50 MB).");
       return;
     }
     setReading(true);
@@ -76,6 +91,9 @@ export default function ImportDialog({ onClose, onDone }: { onClose: () => void;
           o[col.field] = v;
       }
     }
+    // full_name só vale como nome quando first_name não veio preenchido
+    if (!o.nome && o.nomeCompleto) o.nome = o.nomeCompleto;
+    delete o.nomeCompleto;
     // phone_extension (DDI) + phone_number → telefone; também WhatsApp se for celular
     const full = joinPhone(o.phone as string, o.phoneExt as string);
     delete o.phone;
@@ -84,14 +102,19 @@ export default function ImportDialog({ onClose, onDone }: { onClose: () => void;
       o.telefone = full;
       if (isBrazilianMobile(full) || !full.startsWith("55")) o.whatsapp = full;
     }
+    if (origem === "instagram" && contaOrigem.trim()) o.origemPerfil = contaOrigem.trim();
     if (tag.trim()) o.tags = [tag.trim()];
     return { nome: (o.nome as string) ?? "", ...o } as LeadInput;
   }
 
   async function run() {
-    if (!rows || !check?.ok) return;
+    if (!rows || !allowed) return;
+    if (body.length > IMPORT_MAX_TOTAL_ROWS) {
+      setReadError(`Planilha com mais de ${IMPORT_MAX_TOTAL_ROWS.toLocaleString("pt-BR")} linhas. Divida o arquivo e importe em partes.`);
+      return;
+    }
     setProgress("Conferindo colunas no servidor…");
-    const server = await checkImportHeaders(headers);
+    const server = await checkImportHeaders(headers, ignoreUnknown);
     if (!server.ok) {
       setProgress(null);
       setReadError("O servidor recusou o arquivo: colunas fora do layout.");
@@ -101,19 +124,26 @@ export default function ImportDialog({ onClose, onDone }: { onClose: () => void;
     let created = 0;
     let skipped = 0;
     const errors: string[] = [];
+    let rejected = 0;
+    const rejectedRows: { line: number; message: string }[] = [];
     for (let i = 0; i < inputs.length; i += BATCH) {
       setProgress(`Importando ${Math.min(i + BATCH, inputs.length).toLocaleString("pt-BR")} de ${inputs.length.toLocaleString("pt-BR")}…`);
-      const res = await importLeads(inputs.slice(i, i + BATCH), origem, headers);
+      const res = await importLeads(inputs.slice(i, i + BATCH), origem, headers, ignoreUnknown);
       if (res.success) {
         created += res.created;
         skipped += res.skipped;
+        rejected += res.invalid ?? 0;
+        for (const r of res.invalidRows ?? []) {
+          // linha do arquivo: cabeçalho é a linha 1, e o lote começa na posição i da lista de dados
+          if (rejectedRows.length < 5) rejectedRows.push({ line: i + r.line + 1, message: r.message });
+        }
       } else {
         errors.push(res.message ?? "Erro desconhecido");
         break;
       }
     }
     setProgress(null);
-    setResult({ created, skipped, errors });
+    setResult({ created, skipped, errors, rejected, rejectedRows });
     onDone();
   }
 
@@ -164,7 +194,7 @@ export default function ImportDialog({ onClose, onDone }: { onClose: () => void;
                   <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
                     Verificação das colunas · {body.length.toLocaleString("pt-BR")} linhas
                   </p>
-                  {check.ok ? (
+                  {allowed ? (
                     <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">Arquivo válido</span>
                   ) : (
                     <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700">Arquivo recusado</span>
@@ -180,7 +210,7 @@ export default function ImportDialog({ onClose, onDone }: { onClose: () => void;
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {check.columns.map((c) => (
-                        <tr key={c.index} className={c.status === "desconhecida" || c.status === "duplicada" ? "bg-rose-50/60" : ""}>
+                        <tr key={c.index} className={(c.status === "desconhecida" && !ignoreUnknown) || c.status === "duplicada" ? "bg-rose-50/60" : ""}>
                           <td className="px-3 py-1.5 font-mono text-xs text-slate-700">{c.header}</td>
                           <td className="px-3 py-1.5 text-xs">
                             {c.status === "mapeada" && (
@@ -193,7 +223,12 @@ export default function ImportDialog({ onClose, onDone }: { onClose: () => void;
                                 <MinusCircle className="h-3.5 w-3.5" /> ignorada (não vai para o banco)
                               </span>
                             )}
-                            {c.status === "desconhecida" && (
+                            {c.status === "desconhecida" && ignoreUnknown && (
+                              <span className="inline-flex items-center gap-1.5 text-slate-400">
+                                <MinusCircle className="h-3.5 w-3.5" /> ignorada (não vai para o banco)
+                              </span>
+                            )}
+                            {c.status === "desconhecida" && !ignoreUnknown && (
                               <span className="inline-flex items-center gap-1.5 font-semibold text-rose-700">
                                 <XCircle className="h-3.5 w-3.5" /> coluna não reconhecida
                               </span>
@@ -215,11 +250,17 @@ export default function ImportDialog({ onClose, onDone }: { onClose: () => void;
                   </p>
                 )}
                 {check.unknown.length > 0 && (
+                  <label className="mt-3 flex items-start gap-2 text-xs text-slate-700">
+                    <input type="checkbox" checked={ignoreUnknown} onChange={(e) => setIgnoreUnknown(e.target.checked)} className="mt-0.5" />
+                    <span>Ignorar as colunas não reconhecidas ({check.unknown.join(", ")}) e importar mesmo assim. Elas não serão gravadas.</span>
+                  </label>
+                )}
+                {check.unknown.length > 0 && !ignoreUnknown && (
                   <p className="mt-2 text-xs text-rose-700">
-                    Remova ou renomeie as colunas não reconhecidas e envie o arquivo de novo. Nenhum dado foi gravado.
+                    Remova ou renomeie as colunas não reconhecidas, ou marque a opção acima. Nenhum dado foi gravado.
                   </p>
                 )}
-                {check.ok && check.missingOptional.length > 0 && (
+                {allowed && check.missingOptional.length > 0 && (
                   <p className="mt-2 flex items-start gap-1.5 text-xs text-amber-700">
                     <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" />
                     Colunas do layout que não vieram no arquivo (ficarão vazias): {check.missingOptional.join(", ")}.
@@ -227,8 +268,8 @@ export default function ImportDialog({ onClose, onDone }: { onClose: () => void;
                 )}
               </div>
 
-              {check.ok && (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {allowed && (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <label className="block">
                     <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Origem</span>
                     <select value={origem} onChange={(e) => setOrigem(e.target.value)} className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm">
@@ -239,13 +280,19 @@ export default function ImportDialog({ onClose, onDone }: { onClose: () => void;
                       ))}
                     </select>
                   </label>
+                  {origem === "instagram" && (
+                    <label className="block">
+                      <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Conta de origem (opcional)</span>
+                      <input value={contaOrigem} onChange={(e) => setContaOrigem(e.target.value)} placeholder="@carteiradesaude" className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm" />
+                    </label>
+                  )}
                   <label className="block">
                     <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Tag do lote (opcional)</span>
                     <input value={tag} onChange={(e) => setTag(e.target.value)} placeholder="Ex.: lista-outubro" className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm" />
                   </label>
                 </div>
               )}
-              {check.ok && <p className="text-xs text-slate-500">Leads com @username que já existe na base são ignorados.</p>}
+              {allowed && <p className="text-xs text-slate-500">Leads com @username que já existe na base são ignorados.</p>}
             </>
           )}
 
@@ -254,6 +301,12 @@ export default function ImportDialog({ onClose, onDone }: { onClose: () => void;
               {result.created.toLocaleString("pt-BR")} leads importados
               {result.skipped ? `, ${result.skipped.toLocaleString("pt-BR")} ignorados (duplicados ou sem username)` : ""}.
               {result.errors.length > 0 && <div className="mt-1">Erro: {result.errors.join("; ")}</div>}
+              {result.rejected > 0 && (
+                <div className="mt-1">
+                  {result.rejected.toLocaleString("pt-BR")} linhas rejeitadas por dados inválidos.
+                  {result.rejectedRows.map((r) => ` Linha ${r.line}: ${r.message}.`).join("")}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -266,7 +319,7 @@ export default function ImportDialog({ onClose, onDone }: { onClose: () => void;
           {!result && (
             <button
               onClick={run}
-              disabled={!check?.ok || !!progress || body.length === 0}
+              disabled={!allowed || !!progress || body.length === 0}
               className="rounded-lg bg-brand px-4 py-2 text-sm font-bold text-white hover:bg-brand-hover disabled:opacity-50"
             >
               Importar {body.length ? body.length.toLocaleString("pt-BR") : ""} leads

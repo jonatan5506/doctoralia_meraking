@@ -1,5 +1,7 @@
 import { chromium, Page } from "playwright";
 import { prisma } from "../lib/prisma";
+import { dualWrite, readDb } from "../lib/dualWrite";
+import { randomUUID } from "crypto";
 import * as fs from "fs";
 import * as path from "path";
 import { promisify } from "util";
@@ -626,28 +628,30 @@ async function scrapeProfile(page: Page, profileUrl: string, searchCity?: string
     // Deduplicação: 1) pela URL do perfil (única); 2) pelo CRM; 3) registros
     // antigos sem URL salva, pelo nome — só os que ainda não têm profileUrl,
     // para não fundir homônimos sem CRM daqui em diante.
-    let existing = await prisma.doctor.findUnique({
+    let existing = await readDb((db) => db.doctor.findUnique({
       where: { profileUrl: canonicalProfileUrl }
-    });
+    }));
     if (!existing) {
-      existing = await prisma.doctor.findFirst({
+      existing = await readDb((db) => db.doctor.findFirst({
         where: isNoCrm
           ? { nome, numeroDoConselho: "S/N", profileUrl: null }
           : { numeroDoConselho, OR: [{ profileUrl: null }, { profileUrl: canonicalProfileUrl }] }
-      });
+      }));
     }
 
     let savedDoctor;
     if (existing) {
-      savedDoctor = await prisma.doctor.update({
-        where: { id: existing.id },
+      const existingId = existing.id;
+      savedDoctor = await dualWrite((db) => db.doctor.update({
+        where: { id: existingId },
         data: doctorData
-      });
+      }));
       // console.log(`[DB] Updated doctor: ${nome} (Conselho: ${numeroDoConselho})`);
     } else {
-      savedDoctor = await prisma.doctor.create({
-        data: doctorData
-      });
+      const newDoctorId = randomUUID();
+      savedDoctor = await dualWrite((db) => db.doctor.create({
+        data: { id: newDoctorId, ...doctorData }
+      }));
       // console.log(`[DB] Created doctor: ${nome} (Conselho: ${numeroDoConselho})`);
     }
 
@@ -657,11 +661,12 @@ async function scrapeProfile(page: Page, profileUrl: string, searchCity?: string
     try {
       const leadData = doctorToLeadData(savedDoctor);
       const { externalId, origem, ...scrapedFields } = leadData;
-      await prisma.lead.upsert({
+      const newLeadId = randomUUID();
+      await dualWrite((db) => db.lead.upsert({
         where: { externalId },
-        create: leadData,
+        create: { id: newLeadId, ...leadData },
         update: { ...scrapedFields, origem },
-      });
+      }));
     } catch (leadErr) {
       console.error("[SCRAPER] Falha ao sincronizar lead:", leadErr);
     }
