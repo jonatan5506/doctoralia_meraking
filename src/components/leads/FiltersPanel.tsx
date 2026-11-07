@@ -180,7 +180,10 @@ export default function FiltersPanel({
           id="origem"
           options={LEAD_ORIGINS.map((o) => ({ value: o.value, label: o.label, icon: ORIGIN_ICONS[o.value] }))}
           selected={filters.origem ?? []}
-          onChange={(v) => set({ origem: v })}
+          onChange={(v) =>
+            // Sem "Instagram" selecionado, a conta de origem não se aplica: limpa junto.
+            set({ origem: v, ...(v.includes("instagram") ? {} : { origemPerfil: undefined }) })
+          }
         />
         {(filters.origem ?? []).includes("instagram") && (
           <div className="space-y-1.5 border-t border-slate-100 pt-3">

@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { DEFAULT_LEAD_PAGE_SIZE, isLeadPageSize } from "@/lib/leads";
 import { dualWrite, readDb } from "@/lib/dualWrite";
 import { randomUUID } from "crypto";
 import municipiosData from "@/lib/municipios_brasil.json";
@@ -115,11 +116,12 @@ export async function searchLeads(
   pageSize = 50,
   sort: LeadSort = "recentes"
 ): Promise<LeadSearchResult> {
+  // Só aceita os tamanhos da lista; qualquer outro valor cai no padrão.
+  const size = isLeadPageSize(pageSize) ? pageSize : DEFAULT_LEAD_PAGE_SIZE;
   const where = buildWhere(filters);
   // Contagem por status ignora o próprio filtro de status, para os chips
   // mostrarem quantos leads existem em cada etapa dentro dos demais filtros.
   const whereNoStatus = buildWhere({ ...filters, status: undefined });
-  const size = Math.min(Math.max(pageSize, 10), 200);
   const [rows, total, grouped] = await Promise.all([
     prisma.lead.findMany({
       where,

@@ -15,6 +15,7 @@ import {
 } from "./lead-actions";
 import {
   LEAD_STATUSES, type LeadFilters, type LeadRow, type LeadSort, originLabel, statusLabel, genderLabel, entityTypeLabel,
+  LEAD_PAGE_SIZES, DEFAULT_LEAD_PAGE_SIZE, isLeadPageSize,
 } from "@/lib/leads";
 import { exportCsv, exportExcel, exportPdf, PDF_ROW_LIMIT } from "@/lib/leadExport";
 import FiltersPanel from "@/components/leads/FiltersPanel";
@@ -24,7 +25,16 @@ import {
   Avatar, StatusSelect, STATUS_STYLES, STATUS_ICONS, ORIGIN_ICONS, GENDER_ICONS, ENTITY_ICONS, formatNumber, formatPhone,
 } from "@/components/leads/ui";
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE_KEY = "central-leads:page-size";
+
+function readStoredPageSize(): number {
+  try {
+    const v = Number(window.localStorage.getItem(PAGE_SIZE_KEY));
+    return isLeadPageSize(v) ? v : DEFAULT_LEAD_PAGE_SIZE;
+  } catch {
+    return DEFAULT_LEAD_PAGE_SIZE;
+  }
+}
 
 // ---------- filtros <-> URL (permite compartilhar uma busca por link) ----------
 const ARRAY_KEYS = ["status", "origem", "origemPerfil", "nicho", "tags", "genero", "tipoEntidade"] as const;
@@ -121,6 +131,21 @@ function LeadsPage() {
   const [options, setOptions] = useState<LeadFilterOptions | null>(null);
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  // Tamanho da página escolhido pelo usuário (lembrado neste navegador).
+  // A lista só renderiza no cliente, então ler o localStorage na inicialização não causa diferença de hidratação.
+  const [pageSize, setPageSize] = useState<number>(() =>
+    typeof window === "undefined" ? DEFAULT_LEAD_PAGE_SIZE : readStoredPageSize()
+  );
+  const changePageSize = useCallback((n: number) => {
+    setPageSize(n);
+    setPage(1);
+    setSelected(new Set());
+    try {
+      window.localStorage.setItem(PAGE_SIZE_KEY, String(n));
+    } catch {
+      // sem localStorage (navegador privado): a escolha vale só nesta sessão
+    }
+  }, []);
   const [drawer, setDrawer] = useState<{ lead: LeadRow | null } | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [filtersOpenMobile, setFiltersOpenMobile] = useState(false);
@@ -158,14 +183,14 @@ function LeadsPage() {
   }, [searchText]);
 
   // Recarrega a lista sempre que filtros/página/ordem mudam (ou load() é chamado).
-  const requestKey = JSON.stringify([filters, page, sort, reloadTick]);
+  const requestKey = JSON.stringify([filters, page, sort, pageSize, reloadTick]);
   const loading = loadedKey !== requestKey;
   const load = useCallback(() => setReloadTick((t) => t + 1), []);
 
   useEffect(() => {
     let cancelled = false;
     window.history.replaceState(null, "", filtersToUrl(filters, sort, page));
-    searchLeads(filters, page, PAGE_SIZE, sort)
+    searchLeads(filters, page, pageSize, sort)
       .then((res) => {
         if (cancelled) return;
         setRows(res.rows);
@@ -187,7 +212,7 @@ function LeadsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requestKey]);
 
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const activeCount = countActive(filters);
   const allOnPageSelected = rows.length > 0 && rows.every((r) => selected.has(r.id));
   const statusTotal = useMemo(() => Object.values(statusCounts).reduce((a, b) => a + b, 0), [statusCounts]);
@@ -667,11 +692,23 @@ function LeadsPage() {
               </ul>
               </>
             )}
-            {total > PAGE_SIZE && (
-              <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-xs text-slate-500">
+            {total > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-4 py-3 text-xs text-slate-500">
                 <span>
-                  {((page - 1) * PAGE_SIZE + 1).toLocaleString("pt-BR")}–{Math.min(page * PAGE_SIZE, total).toLocaleString("pt-BR")} de {total.toLocaleString("pt-BR")}
+                  {((page - 1) * pageSize + 1).toLocaleString("pt-BR")}–{Math.min(page * pageSize, total).toLocaleString("pt-BR")} de {total.toLocaleString("pt-BR")}
                 </span>
+                <label className="flex items-center gap-1.5">
+                  Por página
+                  <select
+                    value={pageSize}
+                    onChange={(e) => changePageSize(Number(e.target.value))}
+                    className="rounded-md border border-slate-200 bg-white px-1.5 py-1 text-xs font-semibold text-slate-700"
+                  >
+                    {LEAD_PAGE_SIZES.map((n) => (
+                      <option key={n} value={n}>{n}</option>
+                    ))}
+                  </select>
+                </label>
                 <div className="flex items-center gap-1">
                   <button
                     disabled={page <= 1}

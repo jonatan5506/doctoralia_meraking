@@ -89,6 +89,13 @@ export interface LeadRow {
 
 export type LeadSort = "recentes" | "antigos" | "nome" | "seguidores";
 
+/** Tamanhos de página que o usuário pode escolher na Central de Leads. */
+export const LEAD_PAGE_SIZES = [50, 100, 300, 500, 1000] as const;
+export const DEFAULT_LEAD_PAGE_SIZE = 50;
+export function isLeadPageSize(n: unknown): n is (typeof LEAD_PAGE_SIZES)[number] {
+  return typeof n === "number" && (LEAD_PAGE_SIZES as readonly number[]).includes(n);
+}
+
 export interface LeadFilters {
   q?: string;
   status?: string[];

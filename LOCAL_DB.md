@@ -20,12 +20,12 @@ cd app_build
 docker compose up -d
 ```
 
-O banco fica na porta **5433** (para não conflitar com um Postgres já instalado na 5432).
+O banco fica na porta **5434** (para não conflitar com um Postgres já instalado na 5432).
 
 ## 2. Criar as tabelas no banco local
 
 ```bash
-DATABASE_URL="postgresql://leads:leads_local@localhost:5433/leads?schema=public" npx prisma db push
+DATABASE_URL="postgresql://leads:leads_local@localhost:5434/leads?schema=public" npx prisma db push
 ```
 
 ## 3. Carga inicial (copiar os dados da Neon)
@@ -38,7 +38,7 @@ export NEON_URL="cole-aqui-a-url-da-neon"   # pegue do DATABASE_URL do .env
 pg_dump "$NEON_URL" -Fc --data-only --no-owner --no-acl -f neon_data.dump
 
 pg_restore --data-only --disable-triggers --no-owner \
-  -d "postgresql://leads:leads_local@localhost:5433/leads" neon_data.dump
+  -d "postgresql://leads:leads_local@localhost:5434/leads" neon_data.dump
 ```
 
 O `pg_dump` precisa ser de uma versão igual ou superior à do servidor Neon. Para ver a versão da Neon, rode `SELECT version();` no DBeaver.
@@ -50,7 +50,7 @@ Como o `pg_restore` preserva os `id`, as atualizações feitas depois pelo app e
 Nova conexão → PostgreSQL:
 
 - Host: `localhost`
-- Porta: `5433`
+- Porta: `5434`
 - Banco: `leads`
 - Usuário: `leads`
 - Senha: `leads_local`
