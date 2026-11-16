@@ -1,17 +1,18 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import BrandHeader from "@/components/BrandHeader";
 import {
   Search, SlidersHorizontal, Download, Upload, Plus, MessageCircle, Mail, ChevronLeft, ChevronRight,
   FileText, FileSpreadsheet, Sheet, X, Loader2, Users, FilterX, ListChecks, UserRound, Tag, Inbox,
+  Trash2, AlertTriangle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
-  searchLeads, getLeadFilterOptions, exportLeads, updateLead, bulkUpdateLeads,
-  type LeadFilterOptions,
+  searchLeads, getLeadFilterOptions, exportLeads, updateLead, bulkUpdateLeads, deleteLeads, getLeadFull,
+  type LeadFilterOptions, type LeadSearchResult,
 } from "./lead-actions";
 import {
   LEAD_STATUSES, type LeadFilters, type LeadRow, type LeadSort, originLabel, statusLabel, genderLabel, entityTypeLabel,
@@ -127,6 +128,14 @@ function LeadsPage() {
   const [total, setTotal] = useState(0);
   const [statusCounts, setStatusCounts] = useState<Record<string, number>>({});
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  // Últimos resultados já carregados (chave = filtros + página + ordem + tamanho + recarga).
+  const cacheRef = useRef(new Map<string, LeadSearchResult>());
+  const cachePut = useCallback((key: string, value: LeadSearchResult) => {
+    const c = cacheRef.current;
+    c.delete(key);
+    c.set(key, value);
+    if (c.size > 20) c.delete(c.keys().next().value as string);
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const [options, setOptions] = useState<LeadFilterOptions | null>(null);
 
@@ -152,6 +161,8 @@ function LeadsPage() {
   const [exportOpen, setExportOpen] = useState(false);
   const [exporting, setExporting] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<string[] | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -190,23 +201,39 @@ function LeadsPage() {
   useEffect(() => {
     let cancelled = false;
     window.history.replaceState(null, "", filtersToUrl(filters, sort, page));
-    searchLeads(filters, page, pageSize, sort)
-      .then((res) => {
-        if (cancelled) return;
-        setRows(res.rows);
-        setTotal(res.total);
-        setStatusCounts(res.statusCounts);
-        setError(null);
-      })
-      .catch((e) => {
-        if (cancelled) return;
-        setError(e instanceof Error ? e.message : String(e));
-      })
-      .finally(() => {
-        if (!cancelled) setLoadedKey(requestKey);
-      });
+
+    const apply = (res: LeadSearchResult) => {
+      setRows(res.rows);
+      setTotal(res.total);
+      setStatusCounts(res.statusCounts);
+      setError(null);
+      setLoadedKey(requestKey);
+    };
+
+    // Voltou a um filtro já visto: mostra na hora, sem consultar o banco.
+    const cached = cacheRef.current.get(requestKey);
+    if (cached) {
+      apply(cached);
+      return;
+    }
+
+    // Espera 200 ms: cliques seguidos em filtros geram uma consulta só.
+    const timer = window.setTimeout(() => {
+      searchLeads(filters, page, pageSize, sort)
+        .then((res) => {
+          if (cancelled) return;
+          cachePut(requestKey, res);
+          apply(res);
+        })
+        .catch((e) => {
+          if (cancelled) return;
+          setError(e instanceof Error ? e.message : String(e));
+          setLoadedKey(requestKey);
+        });
+    }, 200);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
     // requestKey já inclui filters/page/sort/reloadTick
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -217,7 +244,14 @@ function LeadsPage() {
   const allOnPageSelected = rows.length > 0 && rows.every((r) => selected.has(r.id));
   const statusTotal = useMemo(() => Object.values(statusCounts).reduce((a, b) => a + b, 0), [statusCounts]);
 
+  // Abre o painel com o lead completo (a lista só traz as colunas da tabela).
+  async function openLead(l: LeadRow) {
+    const full = await getLeadFull(l.id).catch(() => null);
+    setDrawer({ lead: full ?? l });
+  }
+
   function patchRow(updated: LeadRow) {
+    cacheRef.current.clear(); // o cache pode mostrar a versão antiga do lead
     setRows((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
   }
 
@@ -242,6 +276,26 @@ function LeadsPage() {
       load();
       loadOptions();
     } else showToast(`Erro: ${res.message}`);
+  }
+
+  function deleteSelected() {
+    const ids = Array.from(selected);
+    if (!ids.length) return;
+    setConfirmDelete(ids);
+  }
+
+  async function confirmDeleteNow() {
+    if (!confirmDelete) return;
+    setDeleting(true);
+    const res = await deleteLeads(confirmDelete);
+    setDeleting(false);
+    setConfirmDelete(null);
+    if (res.success) {
+      showToast(`${res.count.toLocaleString("pt-BR")} lead(s) excluídos`);
+      setSelected(new Set());
+      load();
+      loadOptions();
+    } else showToast(`Erro: ${res.message ?? "falha ao excluir"}`);
   }
 
   async function doExport(kind: "csv" | "xlsx" | "pdf", onlySelected: boolean) {
@@ -497,6 +551,12 @@ function LeadsPage() {
                   {k === "xlsx" ? "Excel" : k}
                 </button>
               ))}
+              <button
+                onClick={deleteSelected}
+                className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-xs font-semibold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" /> Excluir
+              </button>
               <button onClick={() => setSelected(new Set())} className="ml-auto text-xs font-semibold text-slate-500 hover:text-slate-800">
                 Limpar seleção
               </button>
@@ -567,7 +627,7 @@ function LeadsPage() {
                     {rows.map((l) => (
                       <tr
                         key={l.id}
-                        onClick={() => setDrawer({ lead: l })}
+                        onClick={() => openLead(l)}
                         className={`cursor-pointer transition-colors hover:bg-slate-50 ${selected.has(l.id) ? "bg-brand/[0.04]" : ""}`}
                       >
                         <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
@@ -662,7 +722,7 @@ function LeadsPage() {
                       className="mt-2.5 h-4 w-4 shrink-0 rounded accent-brand"
                       aria-label={`Selecionar ${l.nome}`}
                     />
-                    <button type="button" onClick={() => setDrawer({ lead: l })} className="flex min-w-0 flex-1 gap-3 text-left">
+                    <button type="button" onClick={() => openLead(l)} className="flex min-w-0 flex-1 gap-3 text-left">
                       <Avatar nome={l.nome} fotoUrl={l.fotoUrl} size={40} />
                       <div className="min-w-0 flex-1">
                         <div className="truncate font-semibold text-slate-900">{l.nome}</div>
@@ -785,6 +845,49 @@ function LeadsPage() {
         />
       )}
 
+      {confirmDelete && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="confirm-delete-title">
+          <button
+            className="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px]"
+            onClick={() => !deleting && setConfirmDelete(null)}
+            aria-label="Fechar"
+          />
+          <div className="relative w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <div className="flex items-start gap-3 px-6 pt-6">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
+                <AlertTriangle className="size-5" />
+              </span>
+              <div>
+                <h2 id="confirm-delete-title" className="text-base font-bold text-slate-900">
+                  Excluir {confirmDelete.length.toLocaleString("pt-BR")} lead(s)
+                </h2>
+                <p className="mt-1 text-sm text-slate-600">
+                  Tem certeza que deseja excluir estes itens?
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Os leads serão removidos da Neon e do banco local. Essa ação não pode ser desfeita.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 px-6 py-5">
+              <button
+                onClick={() => setConfirmDelete(null)}
+                disabled={deleting}
+                className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={confirmDeleteNow}
+                disabled={deleting}
+                className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-bold text-white hover:bg-rose-700 disabled:opacity-40"
+              >
+                {deleting ? "Excluindo…" : "Excluir leads"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {toast && (
         <div className="fixed bottom-5 left-1/2 z-[60] -translate-x-1/2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-xl">
           {toast}

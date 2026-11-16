@@ -96,6 +96,28 @@ function orderBy(sort: LeadSort | undefined): Prisma.LeadOrderByWithRelationInpu
 
 type LeadModel = Prisma.LeadGetPayload<object>;
 
+// Colunas usadas na tabela. Campos longos (bio, observações etc.) só vêm ao abrir o lead.
+const LIST_SELECT = {
+  id: true, nome: true, instagram: true, whatsapp: true, telefone: true, email: true,
+  nicho: true, subnicho: true, cidade: true, uf: true, tags: true, seguidores: true,
+  fotoUrl: true, genero: true, tipoEntidade: true, status: true, responsavel: true,
+  origem: true, origemPerfil: true, createdAt: true, updatedAt: true,
+} as const;
+type ListLead = Prisma.LeadGetPayload<{ select: typeof LIST_SELECT }>;
+
+function toListRow(l: ListLead): LeadRow {
+  return {
+    ...l,
+    bio: null,
+    perfilUrl: null,
+    site: null,
+    registro: null,
+    observacoes: null,
+    createdAt: l.createdAt.toISOString(),
+    updatedAt: l.updatedAt.toISOString(),
+  };
+}
+
 function toRow(l: LeadModel): LeadRow {
   return {
     ...l,
@@ -122,19 +144,32 @@ export async function searchLeads(
   // Contagem por status ignora o próprio filtro de status, para os chips
   // mostrarem quantos leads existem em cada etapa dentro dos demais filtros.
   const whereNoStatus = buildWhere({ ...filters, status: undefined });
-  const [rows, total, grouped] = await Promise.all([
+  // Duas consultas no total (linhas da página + contagem por status), sem um count separado.
+  const [rows, grouped] = await Promise.all([
     prisma.lead.findMany({
       where,
+      select: LIST_SELECT,
       orderBy: orderBy(sort),
       skip: (Math.max(page, 1) - 1) * size,
       take: size,
     }),
-    prisma.lead.count({ where }),
     prisma.lead.groupBy({ by: ["status"], where: whereNoStatus, _count: { _all: true } }),
   ]);
   const statusCounts: Record<string, number> = {};
   for (const g of grouped) statusCounts[g.status] = g._count._all;
-  return { rows: rows.map(toRow), total, statusCounts };
+  // Total = soma dos status que passam pelo filtro de status (ou todos, se não há filtro de status).
+  const statusFilter = filters.status?.length ? new Set(filters.status) : null;
+  const total = Object.entries(statusCounts).reduce(
+    (sum, [st, n]) => (!statusFilter || statusFilter.has(st) ? sum + n : sum),
+    0
+  );
+  return { rows: rows.map(toListRow), total, statusCounts };
+}
+
+/** Lead completo, para o painel de edição. */
+export async function getLeadFull(id: string): Promise<LeadRow | null> {
+  const l = await prisma.lead.findUnique({ where: { id } });
+  return l ? toRow(l) : null;
 }
 
 export interface LeadFilterOptions {

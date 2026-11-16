@@ -4,11 +4,13 @@
 // Get a free hosted Postgres database in seconds: `npx create-db`
 
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
 }
 
 datasource db {
-  provider = "postgresql"
+  provider   = "postgresql"
+  extensions = [pg_trgm]
 }
 
 model Doctor {
@@ -70,5 +72,9 @@ model Lead {
   @@index([uf, cidade])
   @@index([createdAt])
   @@index([genero])
+  @@index([nome(ops: raw("gin_trgm_ops"))], type: Gin)
+  @@index([instagram(ops: raw("gin_trgm_ops"))], type: Gin)
+  @@index([email(ops: raw("gin_trgm_ops"))], type: Gin)
+  @@index([bio(ops: raw("gin_trgm_ops"))], type: Gin)
   @@index([tipoEntidade])
 }
