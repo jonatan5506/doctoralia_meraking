@@ -1,16 +1,18 @@
+# Banco da coleta do Doctoralia (PostgreSQL 17).
+# Subir: docker-compose up -d   (ou: docker compose up -d)
 services:
-  postgres:
+  doctoralia-db:
     image: postgres:17
-    container_name: leads-local-db
+    container_name: doctoralia-meraki-db
     restart: unless-stopped
     environment:
-      POSTGRES_USER: leads
-      POSTGRES_PASSWORD: leads_local
-      POSTGRES_DB: leads
+      POSTGRES_USER: doctoralia
+      POSTGRES_PASSWORD: doctoralia_local
+      POSTGRES_DB: doctoralia
     ports:
-      - "5434:5432"
+      - "5488:5432"
     volumes:
-      - leads_local_data:/var/lib/postgresql/data
+      - doctoralia_data:/var/lib/postgresql/data
 
 volumes:
-  leads_local_data:
+  doctoralia_data:

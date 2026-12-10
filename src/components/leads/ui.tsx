@@ -2,8 +2,8 @@
 
 import type { LucideIcon } from "lucide-react";
 import {
-  AtSign, Building2, Camera, CircleCheck, CircleHelp, CircleX, FileUp, Handshake, Mars, PhoneCall,
-  Sparkles, Stethoscope, User, UserPen, Venus,
+  Building2, CircleCheck, CircleHelp, CircleX, Handshake, Mars, PhoneCall,
+  Sparkles, User, Venus,
 } from "lucide-react";
 import { LEAD_STATUSES } from "@/lib/leads";
 
@@ -15,12 +15,6 @@ export const STATUS_ICONS: Record<string, LucideIcon> = {
   convertido: CircleCheck,
   perdido: CircleX,
 };
-export const ORIGIN_ICONS: Record<string, LucideIcon> = {
-  instagram: Camera,
-  doctoralia: Stethoscope,
-  importacao: FileUp,
-  manual: UserPen,
-};
 export const GENDER_ICONS: Record<string, LucideIcon> = {
   feminino: Venus,
   masculino: Mars,
@@ -30,7 +24,6 @@ export const ENTITY_ICONS: Record<string, LucideIcon> = {
   pessoal: User,
   empresarial: Building2,
 };
-export const USERNAME_ICON = AtSign;
 
 export const STATUS_STYLES: Record<string, { dot: string; chip: string; text: string; soft: string }> = {
   novo: { dot: "bg-sky-500", chip: "bg-sky-50 text-sky-700 ring-sky-200", text: "text-sky-600", soft: "bg-sky-50" },

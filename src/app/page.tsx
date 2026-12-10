@@ -1,29 +1,27 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import BrandHeader from "@/components/BrandHeader";
 import {
-  Search, SlidersHorizontal, Download, Upload, Plus, MessageCircle, Mail, ChevronLeft, ChevronRight,
-  FileText, FileSpreadsheet, Sheet, X, Loader2, Users, FilterX, ListChecks, UserRound, Tag, Inbox,
+  Search, SlidersHorizontal, Download, MessageCircle, ChevronLeft, ChevronRight,
+  FileText, FileSpreadsheet, Sheet, X, Loader2, FilterX, ListChecks, UserRound, Tag, Inbox,
   Trash2, AlertTriangle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import {
   searchLeads, getLeadFilterOptions, exportLeads, updateLead, bulkUpdateLeads, deleteLeads, getLeadFull,
   type LeadFilterOptions, type LeadSearchResult,
 } from "./lead-actions";
 import {
-  LEAD_STATUSES, type LeadFilters, type LeadRow, type LeadSort, originLabel, statusLabel, genderLabel, entityTypeLabel,
+  LEAD_STATUSES, type LeadFilters, type LeadRow, type LeadSort, statusLabel, genderLabel, entityTypeLabel,
   LEAD_PAGE_SIZES, DEFAULT_LEAD_PAGE_SIZE, isLeadPageSize,
 } from "@/lib/leads";
 import { exportCsv, exportExcel, exportPdf, PDF_ROW_LIMIT } from "@/lib/leadExport";
 import FiltersPanel from "@/components/leads/FiltersPanel";
 import LeadDrawer from "@/components/leads/LeadDrawer";
-import ImportDialog from "@/components/leads/ImportDialog";
 import {
-  Avatar, StatusSelect, STATUS_STYLES, STATUS_ICONS, ORIGIN_ICONS, GENDER_ICONS, ENTITY_ICONS, formatNumber, formatPhone,
+  Avatar, StatusSelect, GENDER_ICONS, ENTITY_ICONS, formatPhone,
 } from "@/components/leads/ui";
 
 const PAGE_SIZE_KEY = "central-leads:page-size";
@@ -38,10 +36,9 @@ function readStoredPageSize(): number {
 }
 
 // ---------- filtros <-> URL (permite compartilhar uma busca por link) ----------
-const ARRAY_KEYS = ["status", "origem", "origemPerfil", "nicho", "tags", "genero", "tipoEntidade"] as const;
-const BOOL_KEYS = ["temWhatsapp", "temEmail", "temInstagram"] as const;
-const NUM_KEYS = ["seguidoresMin", "seguidoresMax"] as const;
-const STR_KEYS = ["q", "subnicho", "uf", "cidade", "responsavel", "criadoDe", "criadoAte"] as const;
+const ARRAY_KEYS = ["especialidades"] as const;
+const BOOL_KEYS = ["temWhatsapp"] as const;
+const STR_KEYS = ["q", "uf", "cidade", "criadoDe", "criadoAte"] as const;
 
 function filtersFromUrl(sp: URLSearchParams): { filters: LeadFilters; sort: LeadSort; page: number } {
   const f: LeadFilters = {};
@@ -50,10 +47,6 @@ function filtersFromUrl(sp: URLSearchParams): { filters: LeadFilters; sort: Lead
     if (v) f[k] = v.split(",").filter(Boolean);
   }
   for (const k of BOOL_KEYS) if (sp.get(k) === "1") f[k] = true;
-  for (const k of NUM_KEYS) {
-    const v = sp.get(k);
-    if (v !== null && v !== "" && !Number.isNaN(Number(v))) f[k] = Number(v);
-  }
   for (const k of STR_KEYS) {
     const v = sp.get(k);
     if (v) f[k] = v;
@@ -67,7 +60,6 @@ function filtersToUrl(f: LeadFilters, sort: LeadSort, page: number): string {
   const sp = new URLSearchParams();
   for (const k of ARRAY_KEYS) if (f[k]?.length) sp.set(k, f[k]!.join(","));
   for (const k of BOOL_KEYS) if (f[k]) sp.set(k, "1");
-  for (const k of NUM_KEYS) if (f[k] !== undefined) sp.set(k, String(f[k]));
   for (const k of STR_KEYS) if (f[k]) sp.set(k, f[k]!);
   if (sort !== "recentes") sp.set("ordem", sort);
   if (page > 1) sp.set("pagina", String(page));
@@ -79,7 +71,6 @@ function countActive(f: LeadFilters): number {
   let n = 0;
   for (const k of ARRAY_KEYS) n += f[k]?.length ?? 0;
   for (const k of BOOL_KEYS) if (f[k]) n++;
-  for (const k of NUM_KEYS) if (f[k] !== undefined) n++;
   for (const k of STR_KEYS) if (k !== "q" && f[k]) n++;
   return n;
 }
@@ -87,21 +78,9 @@ function countActive(f: LeadFilters): number {
 function describeFilters(f: LeadFilters): string {
   const parts: string[] = [];
   if (f.q) parts.push(`busca "${f.q}"`);
-  if (f.status?.length) parts.push(`status: ${f.status.map(statusLabel).join(", ")}`);
-  if (f.origem?.length) parts.push(`origem: ${f.origem.map(originLabel).join(", ")}`);
-  if (f.nicho?.length) parts.push(`nicho: ${f.nicho.join(", ")}`);
-  if (f.subnicho) parts.push(`subnicho: ${f.subnicho}`);
+  if (f.especialidades?.length) parts.push(`especialidade: ${f.especialidades.join(", ")}`);
   if (f.uf || f.cidade) parts.push(`local: ${[f.cidade, f.uf].filter(Boolean).join(" / ")}`);
-  if (f.tags?.length) parts.push(`tags: ${f.tags.join(", ")}`);
-  if (f.origemPerfil?.length) parts.push(`conta de origem: ${f.origemPerfil.map((x) => "@" + x).join(", ")}`);
-  if (f.genero?.length) parts.push(`gênero: ${f.genero.map(genderLabel).join(", ")}`);
-  if (f.tipoEntidade?.length) parts.push(`tipo: ${f.tipoEntidade.map(entityTypeLabel).join(", ")}`);
-  if (f.responsavel) parts.push(`responsável: ${f.responsavel === "__none__" ? "nenhum" : f.responsavel}`);
   if (f.temWhatsapp) parts.push("com WhatsApp");
-  if (f.temEmail) parts.push("com e-mail");
-  if (f.temInstagram) parts.push("com Instagram");
-  if (f.seguidoresMin !== undefined || f.seguidoresMax !== undefined)
-    parts.push(`seguidores: ${f.seguidoresMin ?? 0}–${f.seguidoresMax ?? "∞"}`);
   if (f.criadoDe || f.criadoAte) parts.push(`entrada: ${f.criadoDe ?? "…"} a ${f.criadoAte ?? "…"}`);
   return parts.join(" · ");
 }
@@ -126,7 +105,6 @@ function LeadsPage() {
 
   const [rows, setRows] = useState<LeadRow[]>([]);
   const [total, setTotal] = useState(0);
-  const [statusCounts, setStatusCounts] = useState<Record<string, number>>({});
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   // Últimos resultados já carregados (chave = filtros + página + ordem + tamanho + recarga).
   const cacheRef = useRef(new Map<string, LeadSearchResult>());
@@ -155,8 +133,7 @@ function LeadsPage() {
       // sem localStorage (navegador privado): a escolha vale só nesta sessão
     }
   }, []);
-  const [drawer, setDrawer] = useState<{ lead: LeadRow | null } | null>(null);
-  const [importOpen, setImportOpen] = useState(false);
+  const [drawer, setDrawer] = useState<{ lead: LeadRow } | null>(null);
   const [filtersOpenMobile, setFiltersOpenMobile] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [exporting, setExporting] = useState<string | null>(null);
@@ -205,7 +182,6 @@ function LeadsPage() {
     const apply = (res: LeadSearchResult) => {
       setRows(res.rows);
       setTotal(res.total);
-      setStatusCounts(res.statusCounts);
       setError(null);
       setLoadedKey(requestKey);
     };
@@ -242,7 +218,6 @@ function LeadsPage() {
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const activeCount = countActive(filters);
   const allOnPageSelected = rows.length > 0 && rows.every((r) => selected.has(r.id));
-  const statusTotal = useMemo(() => Object.values(statusCounts).reduce((a, b) => a + b, 0), [statusCounts]);
 
   // Abre o painel com o lead completo (a lista só traz as colunas da tabela).
   async function openLead(l: LeadRow) {
@@ -271,7 +246,7 @@ function LeadsPage() {
     const ids = Array.from(selected);
     const res = await bulkUpdateLeads(ids, action);
     if (res.success) {
-      showToast(`${res.count} leads atualizados: ${label}`);
+      showToast(`${res.count} registros atualizados: ${label}`);
       setSelected(new Set());
       load();
       loadOptions();
@@ -291,7 +266,7 @@ function LeadsPage() {
     setDeleting(false);
     setConfirmDelete(null);
     if (res.success) {
-      showToast(`${res.count.toLocaleString("pt-BR")} lead(s) excluídos`);
+      showToast(`${res.count.toLocaleString("pt-BR")} registro(s) excluído(s)`);
       setSelected(new Set());
       load();
       loadOptions();
@@ -305,16 +280,16 @@ function LeadsPage() {
       const f = onlySelected ? { ids: Array.from(selected) } : filters;
       const { rows: data, truncated, total: t } = await exportLeads(f, sort);
       if (!data.length) {
-        showToast("Nenhum lead para exportar.");
+        showToast("Nenhum registro para exportar.");
         return;
       }
       if (kind === "csv") exportCsv(data);
       else if (kind === "xlsx") await exportExcel(data);
-      else await exportPdf(data, onlySelected ? `${data.length} leads selecionados` : describeFilters(filters));
+      else await exportPdf(data, onlySelected ? `${data.length} registros selecionados` : describeFilters(filters));
       const notes: string[] = [];
       if (truncated) notes.push(`limitado a ${data.length.toLocaleString("pt-BR")} de ${t.toLocaleString("pt-BR")}`);
       if (kind === "pdf" && data.length > PDF_ROW_LIMIT) notes.push(`PDF com os primeiros ${PDF_ROW_LIMIT.toLocaleString("pt-BR")} — use Excel/CSV para a lista completa`);
-      showToast(`Exportados ${Math.min(data.length, kind === "pdf" ? PDF_ROW_LIMIT : data.length).toLocaleString("pt-BR")} leads${notes.length ? ` (${notes.join("; ")})` : ""}.`);
+      showToast(`Exportados ${Math.min(data.length, kind === "pdf" ? PDF_ROW_LIMIT : data.length).toLocaleString("pt-BR")} registros${notes.length ? ` (${notes.join("; ")})` : ""}.`);
     } catch (e) {
       showToast(`Falha ao exportar: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
@@ -348,51 +323,8 @@ function LeadsPage() {
 
         <main className="min-w-0 flex-1 space-y-4">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-brand sm:text-3xl">Central de Leads</h1>
-            <p className="mt-0.5 text-sm text-slate-500">Busque, filtre, acompanhe e exporte os leads da Carteira de Saúde.</p>
-          </div>
-
-          {/* Funil por status: rolagem horizontal no celular, grade a partir do tablet */}
-          <div className="-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 sm:pb-0 xl:grid-cols-6">
-            <button
-              onClick={() => setFilters({ ...filters, status: [] })}
-              className={`min-w-[8.5rem] shrink-0 snap-start rounded-2xl border bg-white px-3 py-2.5 text-left shadow-[0_2px_12px_rgba(43,57,144,0.06)] transition sm:min-w-0 ${
-                !filters.status?.length ? "border-brand ring-1 ring-brand" : "border-transparent hover:border-brand-soft-strong"
-              }`}
-            >
-              <div className="flex items-center gap-2">
-                <span className="flex size-8 items-center justify-center rounded-xl bg-brand-soft text-brand">
-                  <Users className="size-4" aria-hidden />
-                </span>
-                <div>
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Todos</div>
-                  <div className="text-xl font-bold leading-tight tabular-nums text-slate-900">{statusTotal.toLocaleString("pt-BR")}</div>
-                </div>
-              </div>
-            </button>
-            {LEAD_STATUSES.map((s) => {
-              const on = filters.status?.length === 1 && filters.status[0] === s.value;
-              const Icon = STATUS_ICONS[s.value];
-              return (
-                <button
-                  key={s.value}
-                  onClick={() => setFilters({ ...filters, status: on ? [] : [s.value] })}
-                  className={`min-w-[8.5rem] shrink-0 snap-start rounded-2xl border bg-white px-3 py-2.5 text-left shadow-[0_2px_12px_rgba(43,57,144,0.06)] transition sm:min-w-0 ${
-                    on ? "border-brand ring-1 ring-brand" : "border-transparent hover:border-brand-soft-strong"
-                  }`}
-                >
-                  <div className="flex items-center gap-2">
-                    <span className={`flex size-8 items-center justify-center rounded-xl ${STATUS_STYLES[s.value].soft} ${STATUS_STYLES[s.value].text}`}>
-                      <Icon className="size-4" aria-hidden />
-                    </span>
-                    <div>
-                      <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{s.label}</div>
-                      <div className="text-xl font-bold leading-tight tabular-nums text-slate-900">{(statusCounts[s.value] ?? 0).toLocaleString("pt-BR")}</div>
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
+            <h1 className="text-2xl font-bold tracking-tight text-brand sm:text-3xl">Gerenciamento</h1>
+            <p className="mt-0.5 text-sm text-slate-500">Busque, filtre, acompanhe e exporte os registros de médicos.</p>
           </div>
 
           {/* Barra de ferramentas */}
@@ -402,7 +334,7 @@ function LeadsPage() {
               <input
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
-                placeholder="Buscar por nome, @username, e-mail, telefone, bio ou observação…"
+                placeholder="Buscar por nome, registro ou telefone…"
                 className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-9 text-sm shadow-sm placeholder-slate-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30"
               />
               {searchText && (
@@ -432,7 +364,6 @@ function LeadsPage() {
               <option value="recentes">Mais recentes</option>
               <option value="antigos">Mais antigos</option>
               <option value="nome">Nome (A–Z)</option>
-              <option value="seguidores">Mais seguidores</option>
             </select>
             <div className="relative">
               <Button
@@ -448,7 +379,7 @@ function LeadsPage() {
                   <button className="fixed inset-0 z-30 cursor-default" onClick={() => setExportOpen(false)} aria-label="Fechar menu" />
                   <div className="absolute right-0 z-40 mt-2 w-64 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
                     <div className="px-2.5 pb-1 pt-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                      {total.toLocaleString("pt-BR")} leads do filtro atual
+                      registros do filtro atual
                     </div>
                     {(
                       [
@@ -465,20 +396,6 @@ function LeadsPage() {
                 </>
               )}
             </div>
-            <Button
-              onClick={() => setImportOpen(true)}
-              aria-label="Importar"
-              variant="outline" className="h-10 rounded-xl bg-white text-slate-700"
-            >
-              <Upload className="h-4 w-4" /> <span className="hidden sm:inline">Importar</span>
-            </Button>
-            <Button
-              onClick={() => setDrawer({ lead: null })}
-              aria-label="Novo lead"
-              className="h-10 rounded-full px-4 font-bold"
-            >
-              <Plus className="h-4 w-4" /> <span className="hidden sm:inline">Novo lead</span>
-            </Button>
             </div>
           </div>
 
@@ -567,16 +484,16 @@ function LeadsPage() {
           <div className="overflow-hidden rounded-2xl bg-white shadow-[0_4px_24px_rgba(43,57,144,0.08)]">
             <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2.5 text-xs text-slate-500">
               <span>
-                {loading ? "Carregando…" : `${total.toLocaleString("pt-BR")} leads encontrados`}
+                {loading ? "Carregando…" : `${total.toLocaleString("pt-BR")} registros encontrados`}
                 {options && !loading && activeCount + (filters.q ? 1 : 0) > 0 ? ` de ${options.total.toLocaleString("pt-BR")}` : ""}
               </span>
               {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             </div>
             {error ? (
               <div className="px-6 py-12 text-center text-sm text-rose-600">
-                Erro ao carregar leads: {error}
+                Erro ao carregar registros: {error}
                 <div className="mt-2 text-xs text-slate-500">
-                  Se a tabela de leads ainda não existe, rode <code className="rounded bg-slate-100 px-1">npx prisma db push</code>.
+                  Se a tabela ainda não existe, rode <code className="rounded bg-slate-100 px-1">npx prisma db push</code>.
                 </div>
               </div>
             ) : !loading && rows.length === 0 ? (
@@ -584,9 +501,9 @@ function LeadsPage() {
                 <span className="mx-auto mb-3 flex size-12 items-center justify-center rounded-2xl bg-brand-soft text-brand">
                   <Inbox className="size-6" aria-hidden />
                 </span>
-                <p className="text-sm font-semibold text-slate-700">Nenhum lead encontrado</p>
+                <p className="text-sm font-semibold text-slate-700">Nenhum registro encontrado</p>
                 <p className="mt-1 text-xs text-slate-500">
-                  {activeCount || filters.q ? "Tente remover alguns filtros." : "Importe um CSV do Instagram ou cadastre um lead."}
+                  {activeCount || filters.q ? "Tente remover alguns filtros." : "Os médicos aparecem aqui conforme a coleta avança."}
                 </p>
               </div>
             ) : (
@@ -611,13 +528,12 @@ function LeadsPage() {
                           aria-label="Selecionar todos da página"
                         />
                       </th>
-                      <th className="px-3 py-3">Lead</th>
+                      <th className="px-3 py-3">Médico</th>
                       <th className="px-3 py-3">Contato</th>
                       <th className="hidden xl:table-cell px-3 py-3">Perfil</th>
                       <th className="hidden lg:table-cell px-3 py-3">Nicho</th>
                       <th className="px-3 py-3">Local</th>
                       <th className="hidden 2xl:table-cell px-3 py-3">Tags</th>
-                      <th className="hidden xl:table-cell px-3 py-3 text-right">Seguidores</th>
                       <th className="px-3 py-3">Status</th>
                       <th className="hidden lg:table-cell px-3 py-3">Responsável</th>
                       <th className="hidden xl:table-cell px-3 py-3">Entrada</th>
@@ -652,8 +568,6 @@ function LeadsPage() {
                             <div className="min-w-0">
                               <div className="truncate font-semibold text-slate-900 max-w-[16rem]">{l.nome}</div>
                               <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                                {l.instagram ? <span className="truncate max-w-[10rem]">@{l.instagram}</span> : null}
-                                <OriginBadge origem={l.origem} />
                               </div>
                             </div>
                           </div>
@@ -665,12 +579,7 @@ function LeadsPage() {
                                 <MessageCircle className="h-3.5 w-3.5" /> {formatPhone(l.whatsapp)}
                               </a>
                             )}
-                            {l.email && (
-                              <a href={`mailto:${l.email}`} className="inline-flex items-center gap-1 truncate max-w-[13rem] text-slate-600 hover:underline">
-                                <Mail className="h-3.5 w-3.5 shrink-0" /> {l.email}
-                              </a>
-                            )}
-                            {!l.whatsapp && !l.email && <span className="text-slate-300">—</span>}
+                            {!l.whatsapp && <span className="text-slate-300">—</span>}
                           </div>
                         </td>
                         <td className="hidden xl:table-cell whitespace-nowrap px-3 py-3 text-xs">
@@ -693,7 +602,6 @@ function LeadsPage() {
                             {l.tags.length > 3 && <span className="text-[11px] text-slate-400">+{l.tags.length - 3}</span>}
                           </div>
                         </td>
-                        <td className="hidden xl:table-cell px-3 py-3 text-right text-xs tabular-nums text-slate-600">{formatNumber(l.seguidores) || <span className="text-slate-300">—</span>}</td>
                         <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}>
                           <StatusSelect value={l.status} onChange={(v) => changeStatus(l, v)} />
                         </td>
@@ -727,7 +635,6 @@ function LeadsPage() {
                       <div className="min-w-0 flex-1">
                         <div className="truncate font-semibold text-slate-900">{l.nome}</div>
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
-                          {l.instagram && <span className="truncate">@{l.instagram}</span>}
                           {(l.cidade || l.uf) && <span>{[l.cidade, l.uf].filter(Boolean).join(" / ")}</span>}
                           {l.nicho && <span>· {l.nicho}</span>}
                         </div>
@@ -814,34 +721,24 @@ function LeadsPage() {
 
       {drawer && (
         <LeadDrawer
-          key={drawer.lead?.id ?? "new"}
+          key={drawer.lead.id}
           lead={drawer.lead}
           onClose={() => setDrawer(null)}
-          onSaved={(l, isNew) => {
+          onSaved={(l) => {
             setDrawer(null);
-            showToast(isNew ? "Lead criado." : "Lead salvo.");
-            if (!isNew) patchRow(l);
+            showToast("Registro salvo.");
+            patchRow(l);
             load();
             loadOptions();
           }}
           onDeleted={() => {
             setDrawer(null);
-            showToast("Lead excluído.");
+            showToast("Registro excluído.");
             load();
           }}
           tagSuggestions={options?.tags ?? []}
           nichoSuggestions={options?.nichos ?? []}
           responsavelSuggestions={options?.responsaveis ?? []}
-        />
-      )}
-
-      {importOpen && (
-        <ImportDialog
-          onClose={() => setImportOpen(false)}
-          onDone={() => {
-            load();
-            loadOptions();
-          }}
         />
       )}
 
@@ -859,13 +756,13 @@ function LeadsPage() {
               </span>
               <div>
                 <h2 id="confirm-delete-title" className="text-base font-bold text-slate-900">
-                  Excluir {confirmDelete.length.toLocaleString("pt-BR")} lead(s)
+                  Excluir {confirmDelete.length.toLocaleString("pt-BR")} registro(s)
                 </h2>
                 <p className="mt-1 text-sm text-slate-600">
                   Tem certeza que deseja excluir estes itens?
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
-                  Os leads serão removidos da Neon e do banco local. Essa ação não pode ser desfeita.
+                  Os registros serão removidos do banco. Essa ação não pode ser desfeita.
                 </p>
               </div>
             </div>
@@ -882,7 +779,7 @@ function LeadsPage() {
                 disabled={deleting}
                 className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-bold text-white hover:bg-rose-700 disabled:opacity-40"
               >
-                {deleting ? "Excluindo…" : "Excluir leads"}
+                {deleting ? "Excluindo…" : "Excluir registros"}
               </button>
             </div>
           </div>
@@ -894,16 +791,6 @@ function LeadsPage() {
         </div>
       )}
     </div>
-  );
-}
-
-function OriginBadge({ origem }: { origem: string }) {
-  const Icon = ORIGIN_ICONS[origem];
-  return (
-    <Badge variant="secondary" className="h-5 gap-1 px-1.5 text-[10px] font-semibold">
-      {Icon && <Icon aria-hidden />}
-      {originLabel(origem)}
-    </Badge>
   );
 }
 

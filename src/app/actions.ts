@@ -1,13 +1,13 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { dualWrite } from "@/lib/dualWrite";
 import { Prisma } from "@prisma/client";
 import { spawn } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 import { SPECIALTIES_ENUM } from "@/lib/specialties";
 import municipiosData from "@/lib/municipios_brasil.json";
+import type { ScrapeProgress } from "@/scraper/doctoralia_scraper";
 
 // Haversine formula to calculate distance in km between two coordinates
 function calculateHaversineDistance(
@@ -334,6 +334,16 @@ export async function getScrapeStatus() {
   return { isRunning, logs, doctorsFound, totalPages, currentPage, paused };
 }
 
+export async function getCollectionProgress(): Promise<ScrapeProgress | null> {
+  const progressPath = path.join(process.cwd(), "prisma", "scraper_progress.json");
+  try {
+    if (!fs.existsSync(progressPath)) return null;
+    return JSON.parse(fs.readFileSync(progressPath, "utf-8")) as ScrapeProgress;
+  } catch {
+    return null;
+  }
+}
+
 export async function pauseScrapeSession(paused: boolean) {
   const statusPath = path.join(process.cwd(), "prisma", "scraper_status.json");
   const logPath = path.join(process.cwd(), "prisma", "scraper_logs.txt");
@@ -491,10 +501,10 @@ export async function getAllDoctors(): Promise<DoctorResult[]> {
 
 export async function toggleContractAcceptance(doctorId: string, accepted: boolean): Promise<{ success: boolean; message?: string }> {
   try {
-    await dualWrite((db) => db.doctor.update({
+    await prisma.doctor.update({
       where: { id: doctorId },
       data: { contratoAceito: accepted }
-    }));
+    });
     return { success: true };
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);

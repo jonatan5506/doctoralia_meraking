@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "coleta": "tsx src/scraper/coleta_estado.ts",
+    "coleta:acompanhar": "tsx src/scraper/acompanhar.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.9.1",

@@ -3,7 +3,6 @@ import { Work_Sans } from "next/font/google";
 import "./globals.css";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 
-// Mesma fonte do portal Carteira de Saúde
 const workSans = Work_Sans({
   variable: "--font-work-sans",
   subsets: ["latin"],
@@ -11,8 +10,8 @@ const workSans = Work_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Central de Leads — Carteira de Saúde",
-  description: "Gestão de leads da Carteira de Saúde",
+  title: "Gerenciamento",
+  description: "Gerenciamento de médicos coletados do Doctoralia",
 };
 
 export const viewport: Viewport = {

@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { X, ExternalLink, MessageCircle, Trash2, Contact, Target, IdCard } from "lucide-react";
-import { LEAD_ENTITY_TYPES, LEAD_GENDERS, LEAD_ORIGINS, type LeadEditable, type LeadRow, originLabel } from "@/lib/leads";
-import { createLead, updateLead, deleteLeads } from "@/app/lead-actions";
+import { LEAD_ENTITY_TYPES, LEAD_GENDERS, type LeadEditable, type LeadRow } from "@/lib/leads";
+import { updateLead, deleteLeads } from "@/app/lead-actions";
 import { Avatar, StatusSelect, TagInput, formatPhone } from "./ui";
 
 const inputCls =
@@ -18,32 +18,27 @@ function Field({ label, children, wide }: { label: string; children: React.React
   );
 }
 
-type Draft = Required<Omit<LeadEditable, "seguidores">> & { seguidores: string };
+type Draft = Required<LeadEditable>;
 
-function toDraft(l: LeadRow | null): Draft {
+function toDraft(l: LeadRow): Draft {
   return {
-    nome: l?.nome ?? "",
-    instagram: l?.instagram ?? "",
-    whatsapp: l?.whatsapp ?? "",
-    telefone: l?.telefone ?? "",
-    email: l?.email ?? "",
-    nicho: l?.nicho ?? "",
-    subnicho: l?.subnicho ?? "",
-    cidade: l?.cidade ?? "",
-    uf: l?.uf ?? "",
-    tags: l?.tags ?? [],
-    seguidores: l?.seguidores?.toString() ?? "",
-    bio: l?.bio ?? "",
-    perfilUrl: l?.perfilUrl ?? "",
-    site: l?.site ?? "",
-    registro: l?.registro ?? "",
-    status: l?.status ?? "novo",
-    responsavel: l?.responsavel ?? "",
-    observacoes: l?.observacoes ?? "",
-    origem: l?.origem ?? "manual",
-    origemPerfil: l?.origemPerfil ?? "",
-    genero: l?.genero ?? "desconhecido",
-    tipoEntidade: l?.tipoEntidade ?? "pessoal",
+    nome: l.nome ?? "",
+    whatsapp: l.whatsapp ?? "",
+    telefone: l.telefone ?? "",
+    email: l.email ?? "",
+    nicho: l.nicho ?? "",
+    subnicho: l.subnicho ?? "",
+    cidade: l.cidade ?? "",
+    uf: l.uf ?? "",
+    tags: l.tags ?? [],
+    perfilUrl: l.perfilUrl ?? "",
+    site: l.site ?? "",
+    registro: l.registro ?? "",
+    status: l.status ?? "novo",
+    responsavel: l.responsavel ?? "",
+    observacoes: l.observacoes ?? "",
+    genero: l.genero ?? "desconhecido",
+    tipoEntidade: l.tipoEntidade ?? "pessoal",
   };
 }
 
@@ -56,9 +51,9 @@ export default function LeadDrawer({
   nichoSuggestions,
   responsavelSuggestions,
 }: {
-  lead: LeadRow | null; // null = novo lead
+  lead: LeadRow;
   onClose: () => void;
-  onSaved: (l: LeadRow, isNew: boolean) => void;
+  onSaved: (l: LeadRow) => void;
   onDeleted: (id: string) => void;
   tagSuggestions: string[];
   nichoSuggestions: string[];
@@ -73,18 +68,13 @@ export default function LeadDrawer({
   async function save() {
     setSaving(true);
     setError(null);
-    const payload: LeadEditable = {
-      ...d,
-      seguidores: d.seguidores === "" ? null : Number(d.seguidores),
-    };
-    const res = lead ? await updateLead(lead.id, payload) : await createLead({ ...payload, nome: d.nome });
+    const res = await updateLead(lead.id, d);
     setSaving(false);
-    if (res.success) onSaved(res.lead, !lead);
+    if (res.success) onSaved(res.lead);
     else setError(res.message);
   }
 
   async function remove() {
-    if (!lead) return;
     setSaving(true);
     const res = await deleteLeads([lead.id]);
     setSaving(false);
@@ -99,20 +89,19 @@ export default function LeadDrawer({
       <button className="absolute inset-0 bg-slate-900/30 backdrop-blur-[1px]" onClick={onClose} aria-label="Fechar" />
       <div className="relative h-full w-full max-w-xl bg-white shadow-2xl flex flex-col">
         <div className="flex items-start gap-3 border-b border-slate-100 px-4 py-4 sm:px-6 sm:py-5">
-          <Avatar nome={d.nome || d.instagram || "?"} fotoUrl={lead?.fotoUrl ?? null} size={48} />
+          <Avatar nome={d.nome || "?"} fotoUrl={lead.fotoUrl ?? null} size={48} />
           <div className="min-w-0 flex-1">
-            <h2 className="text-lg font-bold text-slate-900 truncate">{lead ? d.nome || "Lead" : "Novo lead"}</h2>
+            <h2 className="text-lg font-bold text-slate-900 truncate">{d.nome || "Registro"}</h2>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-              {lead && <span>Origem: {originLabel(lead.origem)}</span>}
-              {lead && <span>Entrou em {new Date(lead.createdAt).toLocaleDateString("pt-BR")}</span>}
-              {d.instagram && (
+              <span>Entrou em {new Date(lead.createdAt).toLocaleDateString("pt-BR")}</span>
+              {lead.perfilUrl && (
                 <a
-                  href={`https://www.instagram.com/${d.instagram.replace(/^@/, "")}/`}
+                  href={lead.perfilUrl}
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-1 text-brand hover:underline"
                 >
-                  @{d.instagram.replace(/^@/, "")} <ExternalLink className="h-3 w-3" />
+                  Perfil no Doctoralia <ExternalLink className="h-3 w-3" />
                 </a>
               )}
               {wa && (
@@ -159,14 +148,8 @@ export default function LeadDrawer({
               <Field label="Nome" wide>
                 <input className={inputCls} value={d.nome} onChange={(e) => set({ nome: e.target.value })} />
               </Field>
-              <Field label="Username Instagram">
-                <input className={inputCls} value={d.instagram ?? ""} onChange={(e) => set({ instagram: e.target.value })} placeholder="@usuario" />
-              </Field>
               <Field label="WhatsApp">
                 <input className={inputCls} value={d.whatsapp ?? ""} onChange={(e) => set({ whatsapp: e.target.value })} placeholder="(21) 99999-9999" />
-              </Field>
-              <Field label="E-mail">
-                <input className={inputCls} type="email" value={d.email ?? ""} onChange={(e) => set({ email: e.target.value })} />
               </Field>
               <Field label="Telefone">
                 <input className={inputCls} value={d.telefone ?? ""} onChange={(e) => set({ telefone: e.target.value })} />
@@ -178,14 +161,14 @@ export default function LeadDrawer({
             <h3 className="mb-3 flex items-center gap-2 text-xs font-bold text-brand-dark"><Target className="size-4 text-brand" aria-hidden /> Segmentação</h3>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label="Nicho">
-                <input className={inputCls} list="drawer-nichos" value={d.nicho ?? ""} onChange={(e) => set({ nicho: e.target.value })} placeholder="Ex.: Beleza" />
+                <input className={inputCls} list="drawer-nichos" value={d.nicho ?? ""} onChange={(e) => set({ nicho: e.target.value })} placeholder="Ex.: Saúde" />
                 <datalist id="drawer-nichos">
                   {nichoSuggestions.map((n) => (
                     <option key={n} value={n} />
                   ))}
                 </datalist>
               </Field>
-              <Field label="Subnicho">
+              <Field label="Especialidade">
                 <input className={inputCls} value={d.subnicho ?? ""} onChange={(e) => set({ subnicho: e.target.value })} placeholder="Ex.: Dermatologista" />
               </Field>
               <Field label="Cidade">
@@ -193,18 +176,6 @@ export default function LeadDrawer({
               </Field>
               <Field label="UF">
                 <input className={inputCls} maxLength={2} value={d.uf ?? ""} onChange={(e) => set({ uf: e.target.value.toUpperCase() })} />
-              </Field>
-              <Field label="Origem">
-                <select className={inputCls} value={d.origem ?? "manual"} onChange={(e) => set({ origem: e.target.value })}>
-                  {LEAD_ORIGINS.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                  {d.origem && !LEAD_ORIGINS.some((o) => o.value === d.origem) && (
-                    <option value={d.origem}>{originLabel(d.origem)}</option>
-                  )}
-                </select>
               </Field>
               <Field label="Gênero">
                 <select className={inputCls} value={d.genero ?? "desconhecido"} onChange={(e) => set({ genero: e.target.value })}>
@@ -233,39 +204,29 @@ export default function LeadDrawer({
           <div>
             <h3 className="mb-3 flex items-center gap-2 text-xs font-bold text-brand-dark"><IdCard className="size-4 text-brand" aria-hidden /> Perfil</h3>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field label="Seguidores">
-                <input className={inputCls} type="number" min={0} value={d.seguidores} onChange={(e) => set({ seguidores: e.target.value })} />
-              </Field>
-              <Field label="Site">
-                <input className={inputCls} value={d.site ?? ""} onChange={(e) => set({ site: e.target.value })} placeholder="https://" />
-              </Field>
               <Field label="Link do perfil" wide>
                 <input className={inputCls} value={d.perfilUrl ?? ""} onChange={(e) => set({ perfilUrl: e.target.value })} placeholder="https://" />
-              </Field>
-              <Field label="Bio" wide>
-                <textarea className={`${inputCls} min-h-[72px]`} value={d.bio ?? ""} onChange={(e) => set({ bio: e.target.value })} />
               </Field>
             </div>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 px-4 py-3 sm:px-6 sm:py-4">
-          {lead &&
-            (confirmDelete ? (
-              <div className="flex items-center gap-2 text-sm">
-                <span className="text-rose-700 font-medium">Excluir este lead?</span>
-                <button onClick={remove} disabled={saving} className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700">
-                  Excluir
-                </button>
-                <button onClick={() => setConfirmDelete(false)} className="text-xs font-semibold text-slate-500 hover:text-slate-800">
-                  Cancelar
-                </button>
-              </div>
-            ) : (
-              <button onClick={() => setConfirmDelete(true)} className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-rose-600">
-                <Trash2 className="h-3.5 w-3.5" /> Excluir
+          {confirmDelete ? (
+            <div className="flex items-center gap-2 text-sm">
+              <span className="text-rose-700 font-medium">Excluir este registro?</span>
+              <button onClick={remove} disabled={saving} className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700">
+                Excluir
               </button>
-            ))}
+              <button onClick={() => setConfirmDelete(false)} className="text-xs font-semibold text-slate-500 hover:text-slate-800">
+                Cancelar
+              </button>
+            </div>
+          ) : (
+            <button onClick={() => setConfirmDelete(true)} className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-rose-600">
+              <Trash2 className="h-3.5 w-3.5" /> Excluir
+            </button>
+          )}
           {error && <p className="text-xs text-rose-600 flex-1 truncate" title={error}>{error}</p>}
           <div className="ml-auto flex items-center gap-2">
             <button onClick={onClose} className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100">
@@ -273,10 +234,10 @@ export default function LeadDrawer({
             </button>
             <button
               onClick={save}
-              disabled={saving || (!d.nome.trim() && !(d.instagram ?? "").trim())}
+              disabled={saving || !d.nome.trim()}
               className="rounded-lg bg-brand px-4 py-2 text-sm font-bold text-white shadow-sm hover:bg-brand-hover disabled:opacity-50"
             >
-              {saving ? "Salvando…" : lead ? "Salvar" : "Criar lead"}
+              {saving ? "Salvando…" : "Salvar"}
             </button>
           </div>
         </div>

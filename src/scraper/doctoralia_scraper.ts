@@ -1,6 +1,5 @@
 import { chromium, Page } from "playwright";
 import { prisma } from "../lib/prisma";
-import { dualWrite, readDb } from "../lib/dualWrite";
 import { randomUUID } from "crypto";
 import * as fs from "fs";
 import * as path from "path";
@@ -315,9 +314,12 @@ async function scrapeProfile(page: Page, profileUrl: string, searchCity?: string
     }
 
     // Slug único do perfil, ex.: https://www.doctoralia.com.br/noe-alvarenga-3/nutrologo/rio-de-janeiro -> "noe-alvarenga-3"
+    // Formatos aceitos: /<slug>/... (antigo) e /perfil/<slug> (atual). Sem tratar "perfil",
+    // todos os médicos recebiam o mesmo nome de arquivo e a mesma foto.
     let profileSlug = "";
     try {
-      profileSlug = new URL(profileUrl).pathname.split("/").filter(Boolean)[0] || "";
+      const segments = new URL(profileUrl).pathname.split("/").filter(Boolean);
+      profileSlug = (segments[0] === "perfil" ? segments[1] : segments[0]) || "";
     } catch {}
     const canonicalProfileUrl = profileUrl.split("?")[0].split("#")[0];
 
@@ -628,30 +630,30 @@ async function scrapeProfile(page: Page, profileUrl: string, searchCity?: string
     // Deduplicação: 1) pela URL do perfil (única); 2) pelo CRM; 3) registros
     // antigos sem URL salva, pelo nome — só os que ainda não têm profileUrl,
     // para não fundir homônimos sem CRM daqui em diante.
-    let existing = await readDb((db) => db.doctor.findUnique({
+    let existing = await prisma.doctor.findUnique({
       where: { profileUrl: canonicalProfileUrl }
-    }));
+    });
     if (!existing) {
-      existing = await readDb((db) => db.doctor.findFirst({
+      existing = await prisma.doctor.findFirst({
         where: isNoCrm
           ? { nome, numeroDoConselho: "S/N", profileUrl: null }
           : { numeroDoConselho, OR: [{ profileUrl: null }, { profileUrl: canonicalProfileUrl }] }
-      }));
+      });
     }
 
     let savedDoctor;
     if (existing) {
       const existingId = existing.id;
-      savedDoctor = await dualWrite((db) => db.doctor.update({
+      savedDoctor = await prisma.doctor.update({
         where: { id: existingId },
         data: doctorData
-      }));
+      });
       // console.log(`[DB] Updated doctor: ${nome} (Conselho: ${numeroDoConselho})`);
     } else {
       const newDoctorId = randomUUID();
-      savedDoctor = await dualWrite((db) => db.doctor.create({
+      savedDoctor = await prisma.doctor.create({
         data: { id: newDoctorId, ...doctorData }
-      }));
+      });
       // console.log(`[DB] Created doctor: ${nome} (Conselho: ${numeroDoConselho})`);
     }
 
@@ -662,11 +664,11 @@ async function scrapeProfile(page: Page, profileUrl: string, searchCity?: string
       const leadData = doctorToLeadData(savedDoctor);
       const { externalId, origem, ...scrapedFields } = leadData;
       const newLeadId = randomUUID();
-      await dualWrite((db) => db.lead.upsert({
+      await prisma.lead.upsert({
         where: { externalId },
         create: { id: newLeadId, ...leadData },
         update: { ...scrapedFields, origem },
-      }));
+      });
     } catch (leadErr) {
       console.error("[SCRAPER] Falha ao sincronizar lead:", leadErr);
     }
@@ -678,12 +680,64 @@ async function scrapeProfile(page: Page, profileUrl: string, searchCity?: string
   }
 }
 
+// ---------------------------------------------------------------------------
+// Progresso da coleta: arquivo lido pelo acompanhamento no terminal
+// (npm run coleta:acompanhar).
+// ---------------------------------------------------------------------------
+export interface ScrapeProgress {
+  state: "running" | "done" | "error";
+  startedAt: string;
+  updatedAt: string;
+  jobsTotal: number; // pares (especialidade, cidade) a coletar
+  jobsDone: number;
+  specialty: string;
+  city: string;
+  page: number;
+  totalPages: number;
+  doctorsSaved: number;
+  lastError?: string;
+}
+
+const progressPath = path.join(process.cwd(), "prisma", "scraper_progress.json");
+
+function writeProgress(p: ScrapeProgress) {
+  try {
+    p.updatedAt = new Date().toISOString();
+    fs.writeFileSync(progressPath, JSON.stringify(p, null, 2));
+  } catch (e) {
+    console.error("[SCRAPER] Failed to write progress file:", e);
+  }
+}
+
+/** Busca no Doctoralia por especialidade e cidade. Especialidade vazia = busca geral (comportamento anterior). */
+function searchUrl(specialty: string, city: string, page: number): string {
+  const q = specialty ? encodeURIComponent(specialty) : "";
+  return `https://www.doctoralia.com.br/pesquisa?q=${q}&loc=${encodeURIComponent(city)}&page=${page}`;
+}
+
 async function runScraper(
   cities: string[] = DEFAULT_CITIES,
-  specialtiesLimit?: number,
+  specialties: string[] = [""],
   startPage?: number,
   startItemIndex?: number
 ) {
+  // Uma tarefa por (cidade, especialidade). Cidade é o eixo externo: termina
+  // todas as especialidades de uma cidade antes de passar para a próxima.
+  const jobs = cities.flatMap((city) => specialties.map((specialty) => ({ city, specialty })));
+  const progress: ScrapeProgress = {
+    state: "running",
+    startedAt: new Date().toISOString(),
+    updatedAt: "",
+    jobsTotal: jobs.length,
+    jobsDone: 0,
+    specialty: "",
+    city: "",
+    page: 0,
+    totalPages: 0,
+    doctorsSaved: 0,
+  };
+  writeProgress(progress);
+
   console.log("[SCRAPER] Iniciando navegador...");
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({
@@ -697,16 +751,18 @@ async function runScraper(
   try {
     updateStatus(true, false, 0, 0, 0);
 
-    for (let cityIdx = 0; cityIdx < cities.length; cityIdx++) {
-      const city = cities[cityIdx];
-      // Página/item de retomada valem só para a PRIMEIRA cidade da lista
-      const resumePage = cityIdx === 0 ? startPage : undefined;
-      const resumeItem = cityIdx === 0 ? startItemIndex : undefined;
-      console.log(`\n=== Coleta iniciada para ${city} ===`);
-      
+    for (let jobIdx = 0; jobIdx < jobs.length; jobIdx++) {
+      const { city, specialty } = jobs[jobIdx];
+      // Página/item de retomada valem só para a PRIMEIRA tarefa da lista
+      const resumePage = jobIdx === 0 ? startPage : undefined;
+      const resumeItem = jobIdx === 0 ? startItemIndex : undefined;
+      const label = specialty ? `${specialty} em ${city}` : city;
+      console.log(`\n=== Coleta iniciada para ${label} (${jobIdx + 1}/${jobs.length}) ===`);
+      Object.assign(progress, { specialty, city, page: 0, totalPages: 0 });
+      writeProgress(progress);
+
       // Carregar a página 1 para detectar totalPages
-      const searchUrl = `https://www.doctoralia.com.br/pesquisa?q=&loc=${encodeURIComponent(city)}&page=1`;
-      await page.goto(searchUrl, { waitUntil: "domcontentloaded", timeout: 45000 });
+      await page.goto(searchUrl(specialty, city, 1), { waitUntil: "domcontentloaded", timeout: 45000 });
 
       // Handle cookie banner if present
       await dismissCookieBanner(page);
@@ -728,14 +784,17 @@ async function runScraper(
         // ignore
       }
       console.log(`[SCRAPER] Total de páginas detectadas: ${totalPages}`);
+      progress.totalPages = totalPages;
+      writeProgress(progress);
 
       for (let currentPage = (resumePage || 1); currentPage <= totalPages; currentPage++) {
         await waitIfPaused();
-        
+
         if (currentPage > 1) {
-          const pageUrl = `https://www.doctoralia.com.br/pesquisa?q=&loc=${encodeURIComponent(city)}&page=${currentPage}`;
-          await page.goto(pageUrl, { waitUntil: "domcontentloaded", timeout: 45000 });
+          await page.goto(searchUrl(specialty, city, currentPage), { waitUntil: "domcontentloaded", timeout: 45000 });
         }
+        progress.page = currentPage;
+        writeProgress(progress);
 
         // Collect profile links on this page
         const cardLinkSelector = '[data-test-id="result-item"] a.text-body, [data-id="result-item"] a.text-body, a.text-body[href*="/medico/"], a.text-body[href*="/clinica/"]';
@@ -758,12 +817,12 @@ async function runScraper(
           await waitIfPaused();
           const url = pageUrls[i];
           const itemIndex = i + 1;
-          
-          if (currentPage === resumePage && resumeItem && itemIndex < resumeItem) {
+
+          if (jobIdx === 0 && currentPage === resumePage && resumeItem && itemIndex < resumeItem) {
             console.log(`Página ${currentPage} - Item ${itemIndex} ignorado/pulado (resumo de coleta).`);
             continue;
           }
-          
+
           const success = await scrapeProfile(page, url, city);
           if (success) {
             doctorsSavedCount++;
@@ -771,19 +830,28 @@ async function runScraper(
           } else {
             console.log(`Página ${currentPage} - Item ${itemIndex} ignorado/falhou.`);
           }
-          
+
           updateStatus(true, null, doctorsSavedCount, totalPages, currentPage);
+          progress.doctorsSaved = doctorsSavedCount;
+          writeProgress(progress);
           await sleep(1500); // Politeness delay
         }
       }
+
+      progress.jobsDone = jobIdx + 1;
+      writeProgress(progress);
     }
+    progress.state = "done";
   } catch (error) {
+    progress.state = "error";
+    progress.lastError = error instanceof Error ? error.message : String(error);
     console.error("[SCRAPER] Fatal error during scraping session:", error);
   } finally {
     updateStatus(false, false, doctorsSavedCount, 0, 0);
+    writeProgress(progress);
     await browser.close();
     await prisma.$disconnect();
-    console.log("[SCRAPER] Finished successfully!");
+    console.log(progress.state === "done" ? "[SCRAPER] Finished successfully!" : "[SCRAPER] Finished with error.");
   }
 }
 
@@ -794,11 +862,12 @@ if (require.main === module) {
   // faz parte do formato "Cidade, UF" (antes "Angra dos Reis, RJ" virava duas
   // buscas: "Angra dos Reis" e "RJ", e a segunda varria o estado inteiro).
   const citiesArg = args[0] ? args[0].split(/[;|]/).map(c => c.trim()).filter(Boolean) : undefined;
-  const limitArg = (args[1] && args[1] !== "") ? parseInt(args[1], 10) : undefined;
+  // Especialidades separadas por ";". Vazio = busca geral, sem filtro de especialidade.
+  const specialtiesArg = args[1] ? args[1].split(";").map(c => c.trim()).filter(Boolean) : undefined;
   const startPageArg = args[2] ? parseInt(args[2], 10) : undefined;
   const startItemIndexArg = args[3] ? parseInt(args[3], 10) : undefined;
-  
-  runScraper(citiesArg, limitArg, startPageArg, startItemIndexArg)
+
+  runScraper(citiesArg, specialtiesArg, startPageArg, startItemIndexArg)
     .then(() => process.exit(0))
     .catch((err) => {
       console.error(err);

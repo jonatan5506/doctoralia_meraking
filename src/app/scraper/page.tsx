@@ -5,12 +5,14 @@ import BrandHeader from "@/components/BrandHeader";
 import { 
   startScrapeSession, 
   getScrapeStatus,
+  getCollectionProgress,
   pauseScrapeSession,
   verifyTotalPages,
   getAllDoctors,
   toggleContractAcceptance,
   type DoctorResult
 } from "../actions";
+import type { ScrapeProgress } from "@/scraper/doctoralia_scraper";
 import {
   Terminal, Loader2, RefreshCw, Pause, Play, MapPin, Hash, ListOrdered, Stethoscope, Layers, Gauge, Search,
   Rocket, CircleDot, Users, IdCard, BadgeCheck, Info, SearchCheck,
@@ -36,6 +38,7 @@ export default function ScraperPage() {
   const [statsTotalPages, setStatsTotalPages] = useState(0);
   const [statsCurrentPage, setStatsCurrentPage] = useState(0);
   const [scraperPaused, setScraperPaused] = useState(false);
+  const [collection, setCollection] = useState<ScrapeProgress | null>(null);
 
   const consoleContainerRef = useRef<HTMLDivElement>(null);
   const [verifyingPages, setVerifyingPages] = useState(false);
@@ -72,6 +75,7 @@ export default function ScraperPage() {
       setStatsTotalPages(status.totalPages);
       setStatsCurrentPage(status.currentPage);
       setScraperPaused(status.paused);
+      setCollection(await getCollectionProgress());
         if (status.isRunning) {
           setScraperRunning(true);
         }
@@ -91,6 +95,7 @@ export default function ScraperPage() {
         setStatsTotalPages(status.totalPages);
         setStatsCurrentPage(status.currentPage);
         setScraperPaused(status.paused);
+        setCollection(await getCollectionProgress());
         if (!status.isRunning) {
           setScraperRunning(false);
           refreshDoctors();
@@ -272,6 +277,13 @@ export default function ScraperPage() {
 
   const progress =
     scraperRunning && statsTotalPages > 0 ? Math.min(100, Math.round((statsCurrentPage / statsTotalPages) * 100)) : 0;
+  const collectionRatio = collection && collection.jobsTotal ? collection.jobsDone / collection.jobsTotal : 0;
+  const collectionPct = Math.round(collectionRatio * 100);
+  const collectionElapsed = collection ? Date.now() - Date.parse(collection.startedAt) : 0;
+  const collectionEta =
+    collection && collection.state === "running" && collection.jobsDone > 0
+      ? Math.round((collectionElapsed / collection.jobsDone) * (collection.jobsTotal - collection.jobsDone) / 60000)
+      : null;
   const disabledForm = scraperRunning || initiatingScraper;
   const cardCls = "rounded-2xl bg-white shadow-[0_4px_24px_rgba(43,57,144,0.08)]";
 
@@ -285,7 +297,7 @@ export default function ScraperPage() {
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-brand sm:text-3xl">Coleta de dados</h1>
             <p className="mt-0.5 text-sm text-slate-500">
-              Colete perfis do Doctoralia por cidade. Cada médico coletado entra automaticamente na Central de Leads.
+              Colete perfis do Doctoralia por cidade. Cada médico coletado entra automaticamente em Gerenciamento.
             </p>
           </div>
           {scraperRunning ? (
@@ -362,6 +374,31 @@ export default function ScraperPage() {
             </div>
           </div>
         </div>
+
+        {/* Progresso da coleta por tarefas (cidade × especialidade) */}
+        {collection && (
+          <div className={`${cardCls} p-4`}>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                Coleta por tarefas · {collection.state === "running" ? "em andamento" : collection.state === "done" ? "concluída" : "erro"}
+              </span>
+              <span className="text-xs font-semibold text-emerald-700">
+                {collection.jobsDone}/{collection.jobsTotal} · {collectionPct}%
+              </span>
+            </div>
+            <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-slate-100">
+              <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${collectionPct}%` }} />
+            </div>
+            <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-xs text-slate-600">
+              <span>Atual: <strong className="text-slate-800">{collection.specialty || "—"}</strong> — {collection.city || "—"}</span>
+              <span>Médicos salvos: <strong className="text-slate-800">{collection.doctorsSaved}</strong></span>
+              {collectionEta !== null && <span>Estimativa restante: <strong className="text-slate-800">~{collectionEta} min</strong></span>}
+            </div>
+            {collection.state === "error" && collection.lastError && (
+              <p className="mt-2 text-xs text-red-600">Erro: {collection.lastError}</p>
+            )}
+          </div>
+        )}
 
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
           {/* Configuração */}

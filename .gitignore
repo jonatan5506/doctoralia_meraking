@@ -48,6 +48,7 @@ next-env.d.ts
 /prisma/scraper_logs.txt
 /prisma/scraper_pid.txt
 /prisma/scraper_status.json
+/prisma/scraper_progress.json
 
 # downloaded scraper media files
 /public/doctors/*
