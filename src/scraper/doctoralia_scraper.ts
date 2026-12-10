@@ -122,7 +122,7 @@ async function geocodeAddress(address: string): Promise<{ latitude: number; long
     await sleep(1000); 
     const response = await fetch(url, {
       headers: {
-        "User-Agent": "DoctoraliaScraper/1.0 (contact@carteiradesaude.com)"
+        "User-Agent": "DoctoraliaScraper/1.0"
       }
     });
     

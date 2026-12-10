@@ -1,8 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-/* Identidade visual do portal Carteira de Saúde (portal.carteiradesaude.com)
-   + tokens do shadcn/ui mapeados para as cores da marca. */
+/* Tokens de cor do shadcn/ui mapeados para a identidade visual do app. */
 :root {
   --radius: 0.75rem;
   --background: #ffffff;

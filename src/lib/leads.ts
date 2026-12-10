@@ -1,5 +1,6 @@
 // Tipos, constantes e utilitários de registros (médicos do Doctoralia)
 // compartilhados entre servidor (server actions, scraper) e cliente (página /medicos e /).
+import { doctorPhotoUrl } from "./photos";
 
 export const LEAD_STATUSES = [
   { value: "novo", label: "Novo" },
@@ -170,7 +171,7 @@ export function doctorToLeadData(doc: {
     subnicho: doc.especialidade || null,
     cidade: doc.municipio && doc.municipio !== "Não especificado" ? doc.municipio : null,
     uf: doc.uf && doc.uf !== "UF" ? doc.uf : null,
-    fotoUrl: doc.slugFoto && doc.slugFoto !== "default.jpg" ? `/doctors/${doc.slugFoto}` : null,
+    fotoUrl: doctorPhotoUrl(doc.slugFoto),
     registro: doc.numeroDoConselho && doc.numeroDoConselho !== "S/N" ? doc.numeroDoConselho : null,
     perfilUrl: doc.profileUrl ?? null,
     origem: "doctoralia",

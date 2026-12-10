@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
+import { doctorPhotoUrl } from "@/lib/photos";
 import { 
   searchDoctors, 
   getFilterOptions, 
@@ -41,6 +42,13 @@ interface LeafletGlobal {
   marker: (latlng: [number, number], options?: { icon: unknown }) => LeafletMarker;
   tileLayer: (url: string, options?: { attribution: string }) => LeafletTileLayer;
 }
+
+// Silhueta neutra usada quando o médico não tem foto (sem marca).
+const AVATAR_PLACEHOLDER =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#e2e8f0"/><circle cx="50" cy="38" r="18" fill="#94a3b8"/><path d="M18 92c4-18 16-28 32-28s28 10 32 28z" fill="#94a3b8"/></svg>'
+  );
 
 export default function Home() {
   // Search & Filters State
@@ -189,7 +197,7 @@ export default function Home() {
       
       const hasWa = doc.whatsapp && doc.whatsapp !== "S/N";
       const waText = encodeURIComponent(
-        `Olá Doutor(a) ${doc.nome}, vi seu contato no portal da Carteira de Saúde e gostaria de agendar uma consulta.`
+        `Olá Doutor(a) ${doc.nome}, vi seu contato no portal de busca médica e gostaria de agendar uma consulta.`
       );
       const waUrl = `https://wa.me/${doc.whatsapp}?text=${waText}`;
 
@@ -349,7 +357,7 @@ export default function Home() {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col font-sans">
       
-      {/* Header (Carteira de Saúde) */}
+      {/* Header */}
       <header className="bg-white border-b border-slate-100 sticky top-0 z-40 shadow-sm transition-all duration-300">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -358,7 +366,7 @@ export default function Home() {
             </div>
             <div>
               <span className="text-xl sm:text-2xl font-bold tracking-tight bg-gradient-to-r from-[#005CFF] to-[#2B3990] bg-clip-text text-transparent">
-                Carteira de Saúde
+                Busca Médica
               </span>
               <span className="hidden sm:block text-xs font-semibold text-[#005CFF] tracking-wider uppercase ml-0.5">
                 Portal de Busca Médica
@@ -657,7 +665,7 @@ export default function Home() {
                 {doctors.map((doctor) => {
                   // Prepare WhatsApp pre-filled CTA
                   const waText = encodeURIComponent(
-                    `Olá Doutor(a) ${doctor.nome}, vi seu contato no portal da Carteira de Saúde e gostaria de agendar uma consulta.`
+                    `Olá Doutor(a) ${doctor.nome}, vi seu contato no portal de busca médica e gostaria de agendar uma consulta.`
                   );
                   const waUrl = `https://wa.me/${doctor.whatsapp}?text=${waText}`;
 
@@ -672,23 +680,12 @@ export default function Home() {
                           {/* Avatar */}
                           <div className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden bg-slate-50 border border-slate-100 flex-shrink-0 flex items-center justify-center">
                             <img
-                              src={
-                                doctor.slugFoto && doctor.slugFoto !== "placeholder.jpg" && doctor.slugFoto !== "default.png"
-                                  ? (doctor.slugFoto.startsWith("http://") || doctor.slugFoto.startsWith("https://")
-                                      ? doctor.slugFoto
-                                      : `https://carteira-de-saude.b-cdn.net/medicos_doctoralia/${doctor.slugFoto}`)
-                                  : `https://carteira-de-saude.b-cdn.net/medicos_doctoralia/default.png`
-                              }
+                              src={doctorPhotoUrl(doctor.slugFoto) ?? AVATAR_PLACEHOLDER}
                               alt={doctor.nome}
                               className="w-full h-full object-cover"
                               onError={(e) => {
-                                const currentSrc = e.currentTarget.src;
-                                const defaultPlaceholder = "https://carteira-de-saude.b-cdn.net/medicos_doctoralia/default.png";
-                                
-                                if (doctor.slugFoto && !doctor.slugFoto.startsWith("http") && currentSrc.includes("b-cdn.net") && !currentSrc.includes("default.png")) {
-                                  e.currentTarget.src = `/doctors/${doctor.slugFoto}`;
-                                } else if (currentSrc !== defaultPlaceholder) {
-                                  e.currentTarget.src = defaultPlaceholder;
+                                if (e.currentTarget.src !== AVATAR_PLACEHOLDER) {
+                                  e.currentTarget.src = AVATAR_PLACEHOLDER;
                                 }
                               }}
                             />
@@ -816,7 +813,7 @@ export default function Home() {
       {/* Footer */}
       <footer className="bg-white border-t border-slate-100 mt-12 py-8 text-center text-xs text-slate-400">
         <div className="max-w-7xl mx-auto px-4">
-          <p>© {new Date().getFullYear()} Carteira de Saúde. Todos os direitos reservados.</p>
+          <p>© {new Date().getFullYear()}. Todos os direitos reservados.</p>
           <p className="mt-1">
             Plataforma desenvolvida para auxílio de busca de profissionais cadastrados. Dados obtidos via Doctoralia Brasil.
           </p>

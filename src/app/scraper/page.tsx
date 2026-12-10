@@ -22,6 +22,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Avatar } from "@/components/leads/ui";
+import { doctorPhotoUrl } from "@/lib/photos";
 
 export default function ScraperPage() {
   const [scrapeCity, setScrapeCity] = useState("Curitiba, PR");
@@ -166,7 +167,7 @@ export default function ScraperPage() {
     }
   }
 
-  const fotoUrl = (slug: string) => (slug && slug !== "default.jpg" ? `/doctors/${slug}` : null);
+  const fotoUrl = doctorPhotoUrl;
 
   // A tabela só é re-renderizada quando a lista muda — digitar em outros campos
   // (ex.: "Cidade / Estado para Busca") não redesenha milhares de linhas.
